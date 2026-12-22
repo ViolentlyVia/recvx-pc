@@ -84,6 +84,9 @@ internal static partial class Cli
                                                  and check the result; --out also writes an
                                                  RDX_LNK.AFS with every room recompressed
               generate [--seed <n>] [--mode shuffle|custom] [--claire-only] [--inventory] [--side-pack] [--no-poison]
+                       [--start-weapon1 none|random|sidearm|primary|powerful] [--start-weapon2 ...]
+                       [--ratio-ammo 0-31] [--ratio-health 0-31] [--ratio-ink 0-31] [--ratio-gunpowder 0-31]
+                       [--ammo-quantity 1-16] [--weapons <item id>,...]
                        [--doors] [--segments 1-4] [--segment-size 1-8] [--chris]
                        [--enemies] [--enemy-difficulty 0-3] [--enemy-ratios Zombie=4,Hunter=7,...]
                        [--enemy-placements] [--enemy-quantity 0-15] [--enemy-rooms 0-7] [--enemies-in-save-rooms]
@@ -527,7 +530,16 @@ internal static partial class Cli
             Seed = seed,
             ItemMode = options.Get("mode")?.ToLowerInvariant() == "custom" ? ItemMode.Custom : ItemMode.Shuffle,
             IncludeChris = !options.Has("claire-only"),
+            // the custom mix (0-31 each) and the ammo in a pickup (1-16, 8 = the game's)
+            RatioAmmo = Number(options, "ratio-ammo", 16, 0, 31),
+            RatioHealth = Number(options, "ratio-health", 10, 0, 31),
+            RatioInkRibbons = Number(options, "ratio-ink", 3, 0, 31),
+            RatioGunpowder = Number(options, "ratio-gunpowder", 2, 0, 31),
+            AmmoQuantity = Number(options, "ammo-quantity", 8, 1, 16),
+            Weapons = options.Get("weapons") is { } wp ? wp.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray() : [],
             RandomInventory = options.Has("inventory"),
+            StartWeapon1 = options.Get("start-weapon1") is { } w1 ? Enum.Parse<WeaponChoice>(w1, ignoreCase: true) : WeaponChoice.Sidearm,
+            StartWeapon2 = options.Get("start-weapon2") is { } w2 ? Enum.Parse<WeaponChoice>(w2, ignoreCase: true) : WeaponChoice.Random,
             NoNosferatuPoison = options.Has("no-poison"),
             StartSidePack = options.Has("side-pack"),
             RandomDoors = options.Has("doors"),
@@ -545,14 +557,28 @@ internal static partial class Cli
             ChrisLook = options.Get("chris-look") ?? "",
             EnemyDifficulty = options.Get("enemy-difficulty") is { } ed ? int.Parse(ed) : 1,
             // Zombie=4,Hunter=7: BioRand's per-enemy sliders (0-7)
-            EnemyRatios = options.Get("enemy-ratios") is { } er
-                ? er.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=')).ToDictionary(x => x[0], x => int.Parse(x[1]))
-                : [],
+            EnemyRatios = options.Get("enemy-ratios") is { } er ? ReadEnemyRatios(er) : [],
             RandomEnemyPlacements = options.Has("enemy-placements"),
             EnemyQuantity = options.Get("enemy-quantity") is { } eq ? int.Parse(eq) : 2,
             EnemyRooms = options.Get("enemy-rooms") is { } erm ? int.Parse(erm) : 5,
             EnemiesInSaveRooms = options.Has("enemies-in-save-rooms"),
         };
+
+    private static int Number(Options options, string name, int normal, int min, int max)
+    {
+        if (options.Get(name) is not { } text)
+            return normal;
+        var value = int.Parse(text);
+        return value >= min && value <= max ? value : throw new ArgumentException($"--{name} is {min} to {max}.");
+    }
+
+    private static Dictionary<string, int> ReadEnemyRatios(string text)
+    {
+        var known = Cvx.Rando.Data.RandoData.Load().Enemies.Types.SelectMany(k => k.Aliases.Prepend(k.Name)).ToHashSet();
+        var ratios = text.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=')).ToDictionary(x => x[0], x => int.Parse(x[1]));
+        // (a misspelt kind would keep its default without a word)
+        return ratios.Keys.FirstOrDefault(k => !known.Contains(k)) is { } bad ? throw new ArgumentException($"Unknown enemy \"{bad}\".") : ratios;
+    }
 
     private static int Generate(Options options)
     {

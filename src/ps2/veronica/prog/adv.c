@@ -2992,25 +2992,97 @@ static void pc_rm_arrow(float x, float y, int dir, float z, unsigned int color)
     njDrawPolygon(p, 4, 1);
 }
 
+#define PC_RM_TOP     106.0f
+#define PC_RM_STEP    24.0f
+#define PC_RM_SPACE   8.0f
+
+/* how far down row r is, from the page's row top */
+static float pc_rm_row_y(int top, int r)
+{
+    float y = PC_RM_TOP;
+    int i;
+
+    for (i = top; i <= r; i++)
+    {
+        if (pcRmShown(i))
+        {
+            y += ((i > top) && pcRmGap(i)) ? PC_RM_SPACE : 0.0f;
+            y += (i < r) ? PC_RM_STEP : 0.0f;
+        }
+    }
+
+    return y;
+}
+
 static void pc_rm_list(void)
 {
-    int rows = pcRmRows(), row = pcRmRow(), i;
-    float y = 106.0f;
+    static int top;
+    int rows = pcRmRows(), row = pcRmRow(), first, last = 0, i;
+    float bottom = 390.0f, x, y, share;
+    unsigned int color;
 
-    for (i = 0; i < rows; i++)
+    for (first = 0; !pcRmShown(first); first++)
     {
-        const char* value = pcRmValue(i);
-        unsigned int c = (i == row) ? PC_OPT_LIT : pcRmDimmed(i) ? 0x4F8F8F8F : PC_OPT_DIM;
+    }
+
+    for (i = first; i < rows; i++)
+    {
+        if (pcRmShown(i))
+        {
+            last = i;
+        }
+    }
+
+    /* what the mix is made of */
+    for (i = 0, x = 84.0f; pcRmBar(i, &share, &color); i++)
+    {
+        bottom = 374.0f;
+        pc_rm_rect(x, 380.0f, x + (472.0f * share), 387.0f, 0.62f, color);
+        x += 472.0f * share;
+    }
+
+    /* a long page scrolls with the chosen row, its neighbour in sight */
+    if ((top < first) || (top > last) || (row == first))
+    {
+        top = first;
+    }
+
+    while ((top > first) && (row <= top))
+    {
+        top--;
+    }
+
+    while (pc_rm_row_y(top, (row < last) ? row + 1 : row) + PC_RM_STEP - 4.0f > bottom)
+    {
+        top++;
+    }
+
+    while ((top > first) && (pc_rm_row_y(top - 1, last) + PC_RM_STEP - 4.0f <= bottom))
+    {
+        top--;
+    }
+
+    for (i = top; i <= last; i++)
+    {
+        const char* value;
+        unsigned int c;
+        float slider;
 
         if (!pcRmShown(i))
         {
             continue;
         }
 
-        if ((i == 1) || ((value[0] == 0) && (pcRmValue(i - 1)[0] != 0)))
+        y = pc_rm_row_y(top, i);
+
+        if (y + PC_RM_STEP - 4.0f > bottom)
         {
-            y += 8.0f;   /* the preset, the settings, and what to do: three groups */
+            break;
         }
+
+        value = pcRmValue(i);
+        slider = pcRmSlider(i);
+        c = pcRmDimmed(i) ? ((i == row) ? PC_OPT_DIM : 0x4F8F8F8F) : (i == row) ? PC_OPT_LIT : PC_OPT_DIM;
 
         if (i == row)
         {
@@ -3020,15 +3092,40 @@ static void pc_rm_list(void)
 
             if (value[0] != 0)
             {
-                pc_rm_arrow(368.0f, y + 8.5f, -1, 0.64f, 0xFFE0D8C0);
+                pc_rm_arrow((slider >= 0.0f) ? 300.0f : 368.0f, y + 8.5f, -1, 0.64f, 0xFFE0D8C0);
                 pc_rm_arrow(544.0f, y + 8.5f, 1, 0.64f, 0xFFE0D8C0);
             }
         }
 
+        if (slider >= 0.0f)
+        {
+            unsigned int alpha = pcRmDimmed(i) ? 0x50000000 : 0xFF000000;
+
+            x = 316.0f + (124.0f * slider);
+            pc_rm_rect(316.0f, y + 7.5f, 440.0f, y + 9.5f, 0.64f, alpha | 0x5A554A);
+            pc_rm_rect(316.0f, y + 7.0f, x, y + 10.0f, 0.65f, alpha | (PC_RM_RED & 0xFFFFFF));
+            pc_rm_rect(x - 3.0f, y + 2.0f, x + 3.0f, y + 15.0f, 0.66f, alpha | ((i == row) ? 0xE0D8C0 : 0x9A917C));
+        }
+
+        /* its colour in the bar */
+        if (((color = pcRmColor(i)) != 0) && !pcRmDimmed(i))
+        {
+            pc_rm_rect(94.0f, y + 2.0f, 98.0f, y + 15.0f, 0.64f, color);
+        }
+
         bhFontScaleSet(0.65f, 0.65f, 1.0f);
-        pc_opt_text(100.0f, y, pcRmLabel(i), c, 0);
+        pc_opt_text((pcRmColor(i) != 0) ? 106.0f : 100.0f, y, pcRmLabel(i), c, 0);
         pc_opt_text(526.0f, y, value, c, 1);
-        y += 24.0f;
+    }
+
+    /* more above or below: a scroll bar */
+    if ((top > first) || (i <= last))
+    {
+        float all = pc_rm_row_y(first, last) + PC_RM_STEP - PC_RM_TOP, seen = bottom - PC_RM_TOP;
+
+        y = 103.0f + ((pc_rm_row_y(first, top) - PC_RM_TOP) / all * seen);
+        pc_rm_rect(564.0f, 103.0f, 566.0f, 103.0f + seen, 0.62f, 0xFF3A3630);
+        pc_rm_rect(563.0f, y, 567.0f, y + (seen / all * seen), 0.63f, PC_RM_LINE);
     }
 }
 
@@ -3077,7 +3174,7 @@ static int pc_random_page(int PortId, int Flag)
     pc_rm_rect(84.0f, 94.0f, 556.0f, 96.0f, 0.61f, PC_RM_RED);
 
     bhFontScaleSet(0.9f, 0.9f, 1.0f);
-    pc_opt_text(84.0f, 66.0f, "RANDOM GAME", PC_OPT_LIT, 0);
+    pc_opt_text(84.0f, 66.0f, pcRmTitle(), PC_OPT_LIT, 0);
 
     if ((state == RM_PAGE) || (state == RM_CLOSED))
     {
@@ -3087,7 +3184,7 @@ static int pc_random_page(int PortId, int Flag)
         bhFontScaleSet(0.55f, 0.55f, 1.0f);
         pc_opt_text(-1.0f, 398.0f, pcRmHelp(), PC_OPT_HALF, 0);
         bhFontScaleSet(0.5f, 0.5f, 1.0f);
-        pc_opt_text(-1.0f, 417.0f, "Left / Right: change      OK: select      Cancel: back", PC_OPT_DIM, 0);
+        pc_opt_text(-1.0f, 417.0f, pcRmHint(), PC_OPT_DIM, 0);
     }
     else if (state == RM_CONFIRM)
     {

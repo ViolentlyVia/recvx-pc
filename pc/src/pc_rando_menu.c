@@ -29,49 +29,133 @@ void pcIniSet(const char* key, const char* value);
 int pcRandoActive(void);
 const char* pcCdDataDir(void);
 
-enum { S_ITEMS, S_START, S_ENEMIES, S_DIFFICULTY, S_DOORS, S_MUSIC, S_NPCS, S_COUNT };
+/* the settings, with BioRand's ranges and defaults (RandoSettings.cs, MainWindow.xaml) */
+#define KINDS 12
+#define WEAPONS 13
 
-/* what a row shows; its values as options for the randomizer */
-static const struct {
-    const char* label;
-    int count;
-    const char* value[4];
-    const char* option[4];
-    const char* help[4];
-} settings[S_COUNT] = {
-    { "Items", 2, { "Shuffled", "New mix" }, { "--mode shuffle", "--mode custom" },
-      { "The game's own items in new places.", "New items and ammo in every room. It stays beatable." } },
-    { "Starting items", 2, { "Original", "Random" }, { "", "--inventory" },
-      { "Start with the usual items.", "Start with random weapons and a healing item." } },
-    { "Enemies", 3, { "Original", "Random", "Random places" }, { "", "--enemies", "--enemies --enemy-placements" },
-      { "Enemies stay as they are.", "Each room's enemies become another kind.",
-        "Random kinds, in random places and numbers." } },
-    { "Enemy difficulty", 4, { "Easy", "Normal", "Hard", "Very hard" },
-      { "--enemy-difficulty 0", "--enemy-difficulty 1", "--enemy-difficulty 2", "--enemy-difficulty 3" },
-      { "Which random enemies come up, and how many.", "Which random enemies come up, and how many.",
-        "Which random enemies come up, and how many.", "Which random enemies come up, and how many." } },
-    { "Doors", 3, { "Original", "Short run", "Full run" },
-      { "", "--doors --segments 2 --segment-size 4", "--doors" },
-      { "Doors lead where they always did.", "Random doors through about half of the rooms, as Claire.",
-        "Random doors through the whole game, as Claire." } },
-    { "Music", 2, { "Original", "Shuffled" }, { "", "--music" },
-      { "Every room keeps its music.", "The game's tracks swap with others of their kind." } },
-    { "Characters", 2, { "Original", "Shuffled" }, { "", "--npcs" },
-      { "Everyone looks and sounds as they should.", "Steve, Alfred and the others swap looks and voices." } },
+enum {
+    V_ITEMS, V_AMMO, V_HEALTH, V_INK, V_POWDER, V_AMOUNT,
+    V_START, V_WEAPON1, V_WEAPON2, V_PACK,
+    V_ENEMIES, V_DIFFICULTY, V_NUMBER, V_ROOMS, V_SAVEROOMS,
+    V_DOORS, V_MUSIC, V_NPCS,
+    V_KIND, V_ALLOW = V_KIND + KINDS, V_COUNT = V_ALLOW + WEAPONS
 };
 
-static const struct { const char* name; const char* help; int v[S_COUNT]; } presets[] = {
-    { "Classic", "Only the items move. A good first run.", { 0, 0, 0, 1, 0, 0, 0 } },
-    { "Standard", "New items, enemies and music.", { 1, 1, 1, 1, 0, 1, 0 } },
-    { "Chaos", "Everything random, doors too. Good luck.", { 1, 1, 2, 2, 2, 1, 1 } },
+static const char* const mode_items[] = { "Shuffled", "New mix" };
+static const char* const mode_random[] = { "Original", "Random" };
+static const char* const mode_shuffled[] = { "Original", "Shuffled" };
+static const char* const mode_enemies[] = { "Original", "Random", "Random places" };
+static const char* const mode_doors[] = { "Original", "Short run", "Full run" };
+static const char* const mode_weapon[] = { "None", "Any kind", "Sidearm", "Primary", "Powerful" };
+static const char* const mode_hard[] = { "Easy", "Normal", "Hard", "Very hard" };
+static const char* const mode_yes[] = { "No", "Yes" };
+static const char* const mode_on[] = { "Off", "On" };
+
+/* names: a choice between them; none: a slider from 0 to max */
+static const struct { const char* key; int max; int normal; const char* const* names; } values[V_ALLOW] = {
+    { "items", 1, 0, mode_items }, { "ammo", 31, 16, NULL }, { "health", 31, 10, NULL }, { "ink", 31, 3, NULL },
+    { "powder", 31, 2, NULL }, { "amount", 15, 7, NULL },
+    { "start", 1, 0, mode_random }, { "weapon1", 4, 2, mode_weapon }, { "weapon2", 4, 1, mode_weapon }, { "pack", 1, 0, mode_yes },
+    { "enemies", 2, 0, mode_enemies }, { "hard", 3, 1, NULL }, { "number", 15, 2, NULL }, { "rooms", 7, 5, NULL }, { "saverooms", 1, 0, mode_yes },
+    { "doors", 2, 0, mode_doors }, { "music", 1, 0, mode_shuffled }, { "npcs", 1, 0, mode_shuffled },
+    /* the enemies: enemies.json's kinds, in its order; the untested ones start at none */
+    { "zombie", 7, 4, NULL }, { "bat", 7, 4, NULL }, { "dog", 7, 4, NULL }, { "widow", 7, 4, NULL }, { "bander", 7, 4, NULL },
+    { "hunter", 7, 4, NULL }, { "sweeper", 7, 4, NULL }, { "moth", 7, 0, NULL }, { "spotter", 7, 0, NULL },
+    { "albinoid", 7, 0, NULL }, { "anatomist", 7, 0, NULL }, { "tyrant", 7, 0, NULL },
+};
+
+/* names as in enemies.json, colours as in the app's enemy bar */
+static const struct { const char* name; unsigned int color; } kinds[KINDS] = {
+    { "Zombie", 0xFF9A9A9A }, { "Bat", 0xFF5A3C78 }, { "Zombie Dog", 0xFF8B4513 }, { "Black Widow", 0xFF3E3E3E },
+    { "Bandersnatch", 0xFF6B8E23 }, { "Hunter", 0xFF2E8B57 }, { "Sweeper", 0xFFB22222 }, { "Moth", 0xFFC8B432 },
+    { "Spotter", 0xFF4682B4 }, { "Albinoid", 0xFFE6E6FA }, { "Anatomist", 0xFFA0522D }, { "Tyrant", 0xFF4B0082 },
+};
+
+static const unsigned int mix_color[4] = { 0xFFC8A032, 0xFF4E9A46, 0xFF8A8A9A, 0xFFB0503C };   /* ammo, health, ink, gunpowder */
+
+/* item ids (items.json) */
+static const struct { int id; const char* name; } weapons[WEAPONS] = {
+    { 8, "Combat Knife" }, { 9, "Handgun" }, { 5, "Glock 17" }, { 142, "M1 P" }, { 4, "Shotgun" }, { 7, "Bow Gun" },
+    { 34, "Sub Machine Gun" }, { 2, "Assault Rifle" }, { 3, "Sniper Rifle" }, { 6, "Grenade Launcher" }, { 32, "Magnum" },
+    { 11, "Linear Launcher" }, { 1, "Rocket Launcher" },
+};
+
+static const struct { const char* name; const char* help; int items, start, enemies, difficulty, doors, music, npcs; } presets[] = {
+    { "Classic", "Only the items move. A good first run.", 0, 0, 0, 1, 0, 0, 0 },
+    { "Standard", "New items, enemies and music.", 1, 1, 1, 1, 0, 1, 0 },
+    { "Chaos", "Everything random, doors too. Good luck.", 1, 1, 2, 2, 2, 1, 1 },
 };
 #define PRESETS ((int)(sizeof(presets) / sizeof(presets[0])))
 
-enum { R_PRESET, R_FIRST, R_START = R_FIRST + S_COUNT, R_SWITCH, R_BACK };
+enum { P_MAIN, P_ITEMS, P_WEAPONS, P_START, P_ENEMIES, P_COUNT };
 
-static int chosen[S_COUNT];
+static const struct { const char* title; int parent; } pages[P_COUNT] = {
+    { "RANDOM GAME", -1 }, { "ITEMS", P_MAIN }, { "WEAPONS", P_ITEMS }, { "STARTING ITEMS", P_MAIN }, { "ENEMIES", P_MAIN },
+};
+
+enum { R_PRESET, R_VALUE, R_PAGE, R_START, R_SWITCH, R_RESET, R_BACK };
+
+/* the rows of every page, in order; value: a setting, page: where OK goes; gap: space above */
+static const struct { signed char page, type, value, to, gap; const char* label; const char* help; } rows[] = {
+    { P_MAIN, R_PRESET, -1, -1, 0, "Preset", NULL },
+    { P_MAIN, R_VALUE, V_ITEMS, P_ITEMS, 1, "Items...", NULL },
+    { P_MAIN, R_VALUE, V_START, P_START, 0, "Starting items...", NULL },
+    { P_MAIN, R_VALUE, V_ENEMIES, P_ENEMIES, 0, "Enemies...", NULL },
+    { P_MAIN, R_VALUE, V_DOORS, -1, 0, "Doors", NULL },
+    { P_MAIN, R_VALUE, V_MUSIC, -1, 0, "Music", NULL },
+    { P_MAIN, R_VALUE, V_NPCS, -1, 0, "Characters", NULL },
+    { P_MAIN, R_START, -1, -1, 1, "Start random game", "Makes a new seed and starts a new game with it." },
+    { P_MAIN, R_SWITCH, -1, -1, 0, NULL, NULL },
+    { P_MAIN, R_BACK, -1, -1, 0, "Back", "Back to the title menu." },
+
+    { P_ITEMS, R_VALUE, V_ITEMS, -1, 0, "Items", NULL },
+    { P_ITEMS, R_VALUE, V_AMMO, -1, 1, "Ammo", "How much of the new items is ammo." },
+    { P_ITEMS, R_VALUE, V_HEALTH, -1, 0, "Health", "How much of the new items is herbs and sprays." },
+    { P_ITEMS, R_VALUE, V_INK, -1, 0, "Ink ribbons", "How much of the new items is ink ribbons." },
+    { P_ITEMS, R_VALUE, V_POWDER, -1, 0, "Gunpowder", "How much is bow gun powder (needs the Bow Gun)." },
+    { P_ITEMS, R_VALUE, V_AMOUNT, -1, 1, "Ammo in a pickup", "100% is the game's own amount." },
+    { P_ITEMS, R_PAGE, -1, P_WEAPONS, 0, "Weapons...", "Which weapons can turn up." },
+    { P_ITEMS, R_RESET, -1, -1, 1, "Reset", "Puts this page back to the usual values." },
+    { P_ITEMS, R_BACK, -1, -1, 0, "Back", "Back to the random game page." },
+
+    { P_WEAPONS, R_VALUE, V_ALLOW + 0, -1, 0, NULL, NULL }, { P_WEAPONS, R_VALUE, V_ALLOW + 1, -1, 0, NULL, NULL },
+    { P_WEAPONS, R_VALUE, V_ALLOW + 2, -1, 0, NULL, NULL }, { P_WEAPONS, R_VALUE, V_ALLOW + 3, -1, 0, NULL, NULL },
+    { P_WEAPONS, R_VALUE, V_ALLOW + 4, -1, 0, NULL, NULL }, { P_WEAPONS, R_VALUE, V_ALLOW + 5, -1, 0, NULL, NULL },
+    { P_WEAPONS, R_VALUE, V_ALLOW + 6, -1, 0, NULL, NULL }, { P_WEAPONS, R_VALUE, V_ALLOW + 7, -1, 0, NULL, NULL },
+    { P_WEAPONS, R_VALUE, V_ALLOW + 8, -1, 0, NULL, NULL }, { P_WEAPONS, R_VALUE, V_ALLOW + 9, -1, 0, NULL, NULL },
+    { P_WEAPONS, R_VALUE, V_ALLOW + 10, -1, 0, NULL, NULL }, { P_WEAPONS, R_VALUE, V_ALLOW + 11, -1, 0, NULL, NULL },
+    { P_WEAPONS, R_VALUE, V_ALLOW + 12, -1, 0, NULL, NULL },
+    { P_WEAPONS, R_RESET, -1, -1, 1, "Reset", "Allows every weapon again." },
+    { P_WEAPONS, R_BACK, -1, -1, 0, "Back", "Back to the items." },
+
+    { P_START, R_VALUE, V_START, -1, 0, "Starting items", NULL },
+    { P_START, R_VALUE, V_WEAPON1, -1, 1, "First weapon", NULL },
+    { P_START, R_VALUE, V_WEAPON2, -1, 0, "Second weapon", NULL },
+    { P_START, R_VALUE, V_PACK, -1, 1, "Side pack", "Start with the bigger inventory." },
+    { P_START, R_RESET, -1, -1, 1, "Reset", "Puts this page back to the usual values." },
+    { P_START, R_BACK, -1, -1, 0, "Back", "Back to the random game page." },
+
+    { P_ENEMIES, R_VALUE, V_ENEMIES, -1, 0, "Enemies", NULL },
+    { P_ENEMIES, R_VALUE, V_DIFFICULTY, -1, 0, "Difficulty", "How many of the hard ones can share a room." },
+    { P_ENEMIES, R_VALUE, V_NUMBER, -1, 1, "Enemies in a room", "The average, with random places." },
+    { P_ENEMIES, R_VALUE, V_ROOMS, -1, 0, "Rooms with enemies", "Of the rooms that can have them, with random places." },
+    { P_ENEMIES, R_VALUE, V_SAVEROOMS, -1, 0, "In save rooms too", "With random places, no room is safe." },
+    { P_ENEMIES, R_VALUE, V_KIND + 0, -1, 1, NULL, NULL }, { P_ENEMIES, R_VALUE, V_KIND + 1, -1, 0, NULL, NULL },
+    { P_ENEMIES, R_VALUE, V_KIND + 2, -1, 0, NULL, NULL }, { P_ENEMIES, R_VALUE, V_KIND + 3, -1, 0, NULL, NULL },
+    { P_ENEMIES, R_VALUE, V_KIND + 4, -1, 0, NULL, NULL }, { P_ENEMIES, R_VALUE, V_KIND + 5, -1, 0, NULL, NULL },
+    { P_ENEMIES, R_VALUE, V_KIND + 6, -1, 0, NULL, NULL }, { P_ENEMIES, R_VALUE, V_KIND + 7, -1, 0, NULL, NULL },
+    { P_ENEMIES, R_VALUE, V_KIND + 8, -1, 0, NULL, NULL }, { P_ENEMIES, R_VALUE, V_KIND + 9, -1, 0, NULL, NULL },
+    { P_ENEMIES, R_VALUE, V_KIND + 10, -1, 0, NULL, NULL }, { P_ENEMIES, R_VALUE, V_KIND + 11, -1, 0, NULL, NULL },
+    { P_ENEMIES, R_RESET, -1, -1, 1, "Reset", "Puts this page back to the usual values." },
+    { P_ENEMIES, R_BACK, -1, -1, 0, "Back", "Back to the random game page." },
+};
+#define ROWS ((int)(sizeof(rows) / sizeof(rows[0])))
+
+static int chosen[V_COUNT];
+static int own[V_COUNT], has_own;  /* the player's own mix, kept while they look at the presets */
+static int page, page_row[P_COUNT];/* row: an index into rows */
 static int state = RM_CLOSED;
-static int row, yes;
+static int yes;
 static int asking_switch;          /* the question is about the row R_SWITCH */
 static char last_seed[32];         /* the random game to go back to, while the normal one is played */
 static int cancelling;
@@ -129,55 +213,132 @@ int pcAutoNewGame(int peek)
     return 1;
 }
 
-static void load_settings(void)
+static int normal(int v)
 {
-    char v[64];
-    int i;
-
-    memcpy(chosen, presets[1].v, sizeof(chosen));
-
-    if (pcIniGet("random_game", v, sizeof(v)))
-    {
-        for (i = 0; (i < S_COUNT) && (v[i] != 0); i++)
-        {
-            int n = v[i] - '0';
-
-            if ((n >= 0) && (n < settings[i].count))
-            {
-                chosen[i] = n;
-            }
-        }
-    }
+    return (v >= V_ALLOW) ? 1 : values[v].normal;
 }
 
-static void save_settings(void)
+static int most(int v)
 {
-    char v[S_COUNT + 1];
-    int i;
+    return (v >= V_ALLOW) ? 1 : values[v].max;
+}
 
-    for (i = 0; i < S_COUNT; i++)
+static const char* key(int v)
+{
+    static char k[16];
+
+    if (v < V_ALLOW)
     {
-        v[i] = (char)('0' + chosen[i]);
+        return values[v].key;
     }
 
-    v[S_COUNT] = 0;
-    pcIniSet("random_game", v);
+    snprintf(k, sizeof(k), "w%d", weapons[v - V_ALLOW].id);
+    return k;
+}
+
+static void take_preset(int p, int* out)
+{
+    int v;
+
+    for (v = 0; v < V_COUNT; v++)
+    {
+        out[v] = normal(v);
+    }
+
+    out[V_ITEMS] = presets[p].items;
+    out[V_START] = presets[p].start;
+    out[V_ENEMIES] = presets[p].enemies;
+    out[V_DIFFICULTY] = presets[p].difficulty;
+    out[V_DOORS] = presets[p].doors;
+    out[V_MUSIC] = presets[p].music;
+    out[V_NPCS] = presets[p].npcs;
 }
 
 /* the preset the settings are, or -1 */
 static int current_preset(void)
 {
-    int i;
+    int p, v[V_COUNT];
 
-    for (i = 0; i < PRESETS; i++)
+    for (p = 0; p < PRESETS; p++)
     {
-        if (memcmp(chosen, presets[i].v, sizeof(chosen)) == 0)
+        take_preset(p, v);
+
+        if (memcmp(chosen, v, sizeof(chosen)) == 0)
         {
-            return i;
+            return p;
         }
     }
 
     return -1;
+}
+
+static void keep_own(void)
+{
+    if (current_preset() < 0)
+    {
+        memcpy(own, chosen, sizeof(own));
+        has_own = 1;
+    }
+}
+
+/* random_game=<key>:<value> ..., only what differs from the usual values */
+static void load_settings(void)
+{
+    char text[1200];
+    char* p;
+    int v;
+
+    take_preset(1, chosen);
+
+    if (pcIniGet("random_game", text, sizeof(text)) && (strchr(text, ':') != NULL))
+    {
+        for (v = 0; v < V_COUNT; v++)
+        {
+            chosen[v] = normal(v);
+        }
+
+        for (p = strtok(text, " "); p != NULL; p = strtok(NULL, " "))
+        {
+            char* colon = strchr(p, ':');
+            int n;
+
+            if (colon == NULL)
+            {
+                continue;
+            }
+
+            *colon = 0;
+            n = atoi(colon + 1);
+
+            for (v = 0; v < V_COUNT; v++)
+            {
+                if ((strcmp(p, key(v)) == 0) && (n >= 0) && (n <= most(v)))
+                {
+                    chosen[v] = n;
+                }
+            }
+        }
+    }
+
+    keep_own();
+}
+
+static void save_settings(void)
+{
+    char text[1200];
+    int v, n;
+
+    n = snprintf(text, sizeof(text), "items:%d", chosen[V_ITEMS]);
+
+    for (v = V_ITEMS + 1; v < V_COUNT; v++)
+    {
+        if (chosen[v] != normal(v))
+        {
+            n += snprintf(text + n, sizeof(text) - n, " %s:%d", key(v), chosen[v]);
+        }
+    }
+
+    pcIniSet("random_game", text);
 }
 
 static int has_random_saves(void)
@@ -212,56 +373,173 @@ static void fail(const char* text)
     state = RM_FAILED;
 }
 
+static const char* args[80];
+static int arg_count;
+
+static void arg(const char* a)
+{
+    if (arg_count < (int)(sizeof(args) / sizeof(args[0])) - 1)
+    {
+        args[arg_count++] = a;
+        args[arg_count] = NULL;
+    }
+}
+
+static void arg_number(const char* name, int n)
+{
+    static char text[16][12];
+    static int next;
+    char* t = text[next++ % 16];
+
+    snprintf(t, sizeof(text[0]), "%d", n);
+    arg(name);
+    arg(t);
+}
+
+/* the settings as options of the randomizer (Cli.cs, ReadSettings) */
+static void setting_args(void)
+{
+    static const char* const weapon[] = { "none", "random", "sidearm", "primary", "powerful" };
+    static char allowed[128], ratios[256];
+    int i, n, differs;
+
+    arg("--mode");
+    arg(chosen[V_ITEMS] ? "custom" : "shuffle");
+    arg_number("--ammo-quantity", chosen[V_AMOUNT] + 1);
+
+    if (chosen[V_ITEMS])
+    {
+        arg_number("--ratio-ammo", chosen[V_AMMO]);
+        arg_number("--ratio-health", chosen[V_HEALTH]);
+        arg_number("--ratio-ink", chosen[V_INK]);
+        arg_number("--ratio-gunpowder", chosen[V_POWDER]);
+
+        for (i = 0, n = 0, differs = 0, allowed[0] = 0; i < WEAPONS; i++)
+        {
+            if (chosen[V_ALLOW + i])
+            {
+                n += snprintf(allowed + n, sizeof(allowed) - n, "%s%d", (n > 0) ? "," : "", weapons[i].id);
+            }
+            else
+            {
+                differs = 1;
+            }
+        }
+
+        if (differs)
+        {
+            arg("--weapons");
+            arg(allowed);
+        }
+    }
+
+    if (chosen[V_START])
+    {
+        arg("--inventory");
+        arg("--start-weapon1");
+        arg(weapon[chosen[V_WEAPON1]]);
+        arg("--start-weapon2");
+        arg(weapon[chosen[V_WEAPON2]]);
+    }
+
+    if (chosen[V_PACK])
+    {
+        arg("--side-pack");
+    }
+
+    if (chosen[V_ENEMIES])
+    {
+        arg("--enemies");
+        arg_number("--enemy-difficulty", chosen[V_DIFFICULTY]);
+
+        for (i = 0, n = 0, differs = 0; i < KINDS; i++)
+        {
+            n += snprintf(ratios + n, sizeof(ratios) - n, "%s%s=%d", (n > 0) ? "," : "", kinds[i].name, chosen[V_KIND + i]);
+            differs |= (chosen[V_KIND + i] != normal(V_KIND + i));
+        }
+
+        if (differs)   /* else the difficulty's own mix, as in the app */
+        {
+            arg("--enemy-ratios");
+            arg(ratios);
+        }
+    }
+
+    if (chosen[V_ENEMIES] == 2)
+    {
+        arg("--enemy-placements");
+        arg_number("--enemy-quantity", chosen[V_NUMBER]);
+        arg_number("--enemy-rooms", chosen[V_ROOMS]);
+
+        if (chosen[V_SAVEROOMS])
+        {
+            arg("--enemies-in-save-rooms");
+        }
+    }
+
+    if (chosen[V_DOORS])
+    {
+        arg("--doors");
+        arg_number("--segments", (chosen[V_DOORS] == 1) ? 2 : 4);
+        arg_number("--segment-size", (chosen[V_DOORS] == 1) ? 4 : 8);
+    }
+
+    if (chosen[V_MUSIC])
+    {
+        arg("--music");
+    }
+
+    if (chosen[V_NPCS])
+    {
+        arg("--npcs");
+    }
+}
+
 static void start_tool(void)
 {
-    static char options[S_COUNT][64];
     static char tool[1100], dir[1024], out[1100], biorand[1024];
-    const char* argv[48];
-    int n = 0, i;
+    char line[1200];
+    int i, n;
 
     pcPlatformExeDir(dir, sizeof(dir));
     in_exe_dir(tool, sizeof(tool), TOOL_NAME);
     in_exe_dir(out, sizeof(out), "random_game.log");
 
-    argv[n++] = tool;
-    argv[n++] = "play";
-    argv[n++] = "--game";
-    argv[n++] = dir;
-    argv[n++] = "--data";
-    argv[n++] = pcCdDataDir();
+    arg_count = 0;
+    arg(tool);
+    arg("play");
+    arg("--game");
+    arg(dir);
+    arg("--data");
+    arg(pcCdDataDir());
 
     if (pcIniGet("biorand", biorand, sizeof(biorand)) && (biorand[0] != 0))
     {
-        argv[n++] = "--biorand";
-        argv[n++] = biorand;
+        arg("--biorand");
+        arg(biorand);
     }
 
-    for (i = 0; i < S_COUNT; i++)
+    i = arg_count;
+    setting_args();
+
+    for (n = 0, line[0] = 0; (i < arg_count) && (n < (int)sizeof(line)); i++)
     {
-        char* p;
-
-        snprintf(options[i], sizeof(options[i]), "%s", settings[i].option[chosen[i]]);
-
-        for (p = strtok(options[i], " "); p != NULL; p = strtok(NULL, " "))
-        {
-            argv[n++] = p;
-        }
+        n += snprintf(line + n, sizeof(line) - n, " %s", args[i]);
     }
 
-    argv[n] = NULL;
     save_settings();
     snprintf(status, sizeof(status), "Starting...");
     cancelling = 0;
     started = SDL_GetTicks();
     remove(out);
 
-    if (!pcOsRun(argv, out))
+    if (!pcOsRun(args, out))
     {
         fail("The randomizer could not be started.");
         return;
     }
 
-    pcLog("random game: making a seed (settings in random_game=, output in random_game.log)");
+    pcLog("random game: making a seed:%s", line);
     state = RM_WORKING;
 }
 
@@ -428,10 +706,17 @@ static void normal_game(void)
 
 void pcRmOpen(void)
 {
+    int i;
+
     load_settings();
     find_last_seed();
     state = RM_PAGE;
-    row = R_PRESET;
+    page = P_MAIN;
+
+    for (i = ROWS - 1; i >= 0; i--)
+    {
+        page_row[rows[i].page] = i;   /* each page's first */
+    }
 }
 
 int pcRmState(void)
@@ -440,76 +725,263 @@ int pcRmState(void)
     return state;
 }
 
+const char* pcRmTitle(void)
+{
+    return pages[page].title;
+}
+
 int pcRmRows(void)
 {
-    return R_BACK + 1;
+    return ROWS;
 }
 
 int pcRmRow(void)
 {
-    return row;
+    return page_row[page];
 }
 
-static int row_shown(int r)
-{
-    return (r != R_SWITCH) || pcRandoActive() || (last_seed[0] != 0);
-}
-
+/* whether the row is on the open page */
 int pcRmShown(int r)
 {
-    return row_shown(r);
+    return (rows[r].page == page) && ((rows[r].type != R_SWITCH) || pcRandoActive() || (last_seed[0] != 0));
+}
+
+int pcRmGap(int r)
+{
+    return rows[r].gap;
 }
 
 const char* pcRmLabel(int r)
 {
-    switch (r)
+    int v = rows[r].value;
+
+    if (rows[r].type == R_SWITCH)
     {
-    case R_PRESET: return "Preset";
-    case R_START:  return "Start random game";
-    case R_SWITCH: return pcRandoActive() ? "Return to normal game" : "Return to last random game";
-    case R_BACK:   return "Back";
+        return pcRandoActive() ? "Return to normal game" : "Return to last random game";
     }
 
-    return settings[r - R_FIRST].label;
+    return (rows[r].label != NULL) ? rows[r].label : (v >= V_ALLOW) ? weapons[v - V_ALLOW].name : kinds[v - V_KIND].name;
 }
 
 /* "" for a row that does something */
 const char* pcRmValue(int r)
 {
-    if (r == R_PRESET)
+    static char text[16];
+    int v = rows[r].value, n, sum;
+
+    if (rows[r].type == R_PRESET)
     {
         int p = current_preset();
 
         return (p < 0) ? "Custom" : presets[p].name;
     }
 
-    return (r >= R_START) ? "" : settings[r - R_FIRST].value[chosen[r - R_FIRST]];
+    if (v < 0)
+    {
+        return "";
+    }
+
+    n = chosen[v];
+
+    if (v >= V_ALLOW)
+    {
+        return mode_on[n];
+    }
+
+    if (values[v].names != NULL)
+    {
+        return values[v].names[n];
+    }
+
+    switch (v)
+    {
+    case V_AMMO:
+    case V_HEALTH:
+    case V_INK:
+    case V_POWDER:
+        /* its share of the mix */
+        sum = chosen[V_AMMO] + chosen[V_HEALTH] + chosen[V_INK] + chosen[V_POWDER];
+        n = (n * 100 + sum / 2) / sum;
+        break;
+    case V_AMOUNT:
+        n = ((n + 1) * 100 + 4) / 8;
+        break;
+    case V_ROOMS:
+        n = (n * 100 + 3) / 7;
+        break;
+    case V_DIFFICULTY:
+        return mode_hard[n];
+    case V_NUMBER:
+        snprintf(text, sizeof(text), "%d", n + 1);
+        return text;
+    default:
+        snprintf(text, sizeof(text), "%d", n);
+        return (n == 0) ? "None" : text;
+    }
+
+    if ((n == 0) && (chosen[v] == 0))
+    {
+        return "None";
+    }
+
+    snprintf(text, sizeof(text), "%d%%", (n > 0) ? n : 1);
+    return text;
 }
 
-/* the difficulty is about random enemies only */
+/* where the slider's knob is (0 to 1), or -1 for a row without one */
+float pcRmSlider(int r)
+{
+    int v = rows[r].value;
+
+    return ((v < 0) || (v >= V_ALLOW) || (values[v].names != NULL)) ? -1.0f : (float)chosen[v] / (float)values[v].max;
+}
+
+/* which mode a setting belongs to, and the least it needs there to count */
+static int needs(int v, int* mode)
+{
+    *mode = 1;
+
+    if (((v >= V_AMMO) && (v <= V_POWDER)) || (v >= V_ALLOW))
+    {
+        return V_ITEMS;
+    }
+
+    if ((v == V_WEAPON1) || (v == V_WEAPON2))
+    {
+        return V_START;
+    }
+
+    if ((v == V_DIFFICULTY) || ((v >= V_KIND) && (v < V_ALLOW)))
+    {
+        return V_ENEMIES;
+    }
+
+    if ((v == V_NUMBER) || (v == V_ROOMS) || (v == V_SAVEROOMS))
+    {
+        *mode = 2;
+        return V_ENEMIES;
+    }
+
+    return -1;
+}
+
+/* a setting without effect as things are (changing it switches on what it belongs to) */
 int pcRmDimmed(int r)
 {
-    return (r == R_FIRST + S_DIFFICULTY) && (chosen[S_ENEMIES] == 0);
+    int mode, v = rows[r].value, on = (v < 0) ? -1 : needs(v, &mode);
+
+    return (on >= 0) && (chosen[on] < mode);
+}
+
+/* the bar under the list: how the mix is made up. 0 after the last part */
+int pcRmBar(int i, float* share, unsigned int* color)
+{
+    int first = (page == P_ITEMS) ? V_AMMO : V_KIND, count = (page == P_ITEMS) ? 4 : KINDS, sum = 0, k;
+
+    if (((page != P_ITEMS) && (page != P_ENEMIES)) || (i >= count) ||
+        ((page == P_ITEMS) ? !chosen[V_ITEMS] : !chosen[V_ENEMIES]))
+    {
+        return 0;
+    }
+
+    for (k = 0; k < count; k++)
+    {
+        sum += chosen[first + k];
+    }
+
+    *share = (float)chosen[first + i] / (float)sum;
+    *color = (page == P_ITEMS) ? mix_color[i] : kinds[i].color;
+    return 1;
+}
+
+/* the color of the row's part of the bar, or 0 */
+unsigned int pcRmColor(int r)
+{
+    int v = rows[r].value;
+
+    return ((v >= V_AMMO) && (v <= V_POWDER)) ? mix_color[v - V_AMMO] : ((v >= V_KIND) && (v < V_ALLOW)) ? kinds[v - V_KIND].color : 0;
+}
+
+static int usual_kinds(void)
+{
+    int i;
+
+    for (i = 0; i < KINDS; i++)
+    {
+        if (chosen[V_KIND + i] != normal(V_KIND + i))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
 }
 
 const char* pcRmHelp(void)
 {
-    if (row == R_PRESET)
+    static const char* const items[] = { "The game's own items in new places.", "New items and ammo in every room. It stays beatable." };
+    static const char* const start[] = { "Start with the usual items.", "Start with random weapons and a healing item." };
+    static const char* const enemies[] = { "Enemies stay as they are.", "Each room's enemies become another kind.",
+                                           "Random kinds, in random places and numbers." };
+    static const char* const doors[] = { "Doors lead where they always did.", "Random doors through about half of the rooms, as Claire.",
+                                         "Random doors through the whole game, as Claire." };
+    static const char* const music[] = { "Every room keeps its music.", "The game's tracks swap with others of their kind." };
+    static const char* const npcs[] = { "Everyone looks and sounds as they should.", "Steve, Alfred and the others swap looks and voices." };
+    static const char* const weapon[] = { "No weapon here.", "Any kind of weapon, or none.", "A knife or a handgun.",
+                                          "A shotgun, rifle, bow gun or machine gun.", "A magnum or a launcher." };
+    int r = page_row[page], v = rows[r].value;
+
+    if (rows[r].help != NULL)
+    {
+        return rows[r].help;
+    }
+
+    if (rows[r].type == R_PRESET)
     {
         int p = current_preset();
 
-        return (p < 0) ? "Your own mix of the settings below." : presets[p].help;
+        return (p < 0) ? "Your own mix." : presets[p].help;
     }
 
-    switch (row)
+    if (rows[r].type == R_SWITCH)
     {
-    case R_START:  return "Makes a new seed and starts a new game with it.";
-    case R_SWITCH: return pcRandoActive() ? "Plays the original game again, with your own saves."
-                                           : "Plays your last random game again, with its saves.";
-    case R_BACK:   return "Back to the title menu.";
+        return pcRandoActive() ? "Plays the original game again, with your own saves." : "Plays your last random game again, with its saves.";
     }
 
-    return settings[row - R_FIRST].help[chosen[row - R_FIRST]];
+    switch (v)
+    {
+    case V_ITEMS:   return items[chosen[v]];
+    case V_START:   return start[chosen[v]];
+    case V_ENEMIES: return enemies[chosen[v]];
+    case V_DOORS:   return doors[chosen[v]];
+    case V_MUSIC:   return music[chosen[v]];
+    case V_NPCS:    return npcs[chosen[v]];
+    case V_WEAPON1:
+    case V_WEAPON2: return weapon[chosen[v]];
+    }
+
+    if (v >= V_ALLOW)
+    {
+        return "Whether it can turn up, also as a starting weapon.";
+    }
+
+    if (normal(v) == 0)
+    {
+        return "Not tried in the game much yet: it may misbehave.";
+    }
+
+    return usual_kinds() ? "How often it comes. Now the difficulty sets the mix." : "How often it comes, next to the others.";
+}
+
+/* what OK does on this row */
+const char* pcRmHint(void)
+{
+    int r = page_row[page];
+
+    return (rows[r].to >= 0) ? ((rows[r].value >= 0) ? "Left / Right: change      OK: more settings      Cancel: back"
+                                                     : "OK: open      Cancel: back")
+         : ((rows[r].value >= 0) || (rows[r].type == R_PRESET)) ? "Left / Right: change      Cancel: back"
+                                                                : "OK: select      Cancel: back";
 }
 
 /* the question of RM_CONFIRM: line 0 and 1 */
@@ -589,35 +1061,116 @@ int pcRmSeconds(void)
     return (int)((SDL_GetTicks() - started) / 1000);
 }
 
-static void change(int dir)
+/* the sum of a group whose last one must not go to nothing */
+static int group_sum(int first, int count)
 {
-    if (row == R_PRESET)
-    {
-        int p = current_preset();
+    int sum = 0;
 
-        p = (p < 0) ? ((dir > 0) ? 0 : PRESETS - 1) : (p + dir + PRESETS) % PRESETS;
-        memcpy(chosen, presets[p].v, sizeof(chosen));
+    while (count-- > 0)
+    {
+        sum += chosen[first + count];
+    }
+
+    return sum;
+}
+
+/* returns 0 when nothing changed */
+static int change(int dir)
+{
+    int r = page_row[page], v = rows[r].value, on, mode, before, n;
+
+    if (rows[r].type == R_PRESET)
+    {
+        int count = PRESETS + has_own, p = current_preset();
+
+        p = ((p < 0) ? PRESETS : p) + dir;
+        p = (p + count) % count;
+
+        if (p == PRESETS)
+        {
+            memcpy(chosen, own, sizeof(chosen));
+        }
+        else
+        {
+            take_preset(p, chosen);
+        }
+
+        return 1;
+    }
+
+    before = chosen[v];
+    n = before + dir;
+
+    if (pcRmSlider(r) >= 0.0f)
+    {
+        n = (n < 0) ? 0 : (n > most(v)) ? most(v) : n;   /* a slider stops at its ends, a choice goes round */
     }
     else
     {
-        int s = row - R_FIRST;
-
-        chosen[s] = (chosen[s] + dir + settings[s].count) % settings[s].count;
+        n = (n + most(v) + 1) % (most(v) + 1);
     }
+
+    chosen[v] = n;
+
+    /* a mix of nothing can't be made (gunpowder alone may be nothing too) */
+    if ((group_sum(V_AMMO, 3) == 0) || (group_sum(V_KIND, KINDS) == 0) || (group_sum(V_ALLOW, WEAPONS) == 0))
+    {
+        chosen[v] = before;
+    }
+
+    if (chosen[v] == before)
+    {
+        return 0;
+    }
+
+    if (((on = needs(v, &mode)) >= 0) && (chosen[on] < mode))
+    {
+        chosen[on] = mode;
+    }
+
+    keep_own();
+    return 1;
+}
+
+/* the open page's settings to their usual values; its mode stays */
+static void reset_page(void)
+{
+    int i;
+
+    for (i = 0; i < ROWS; i++)
+    {
+        int v = rows[i].value;
+
+        if ((rows[i].page == page) && (v >= 0) && (v != V_ITEMS) && (v != V_START) && (v != V_ENEMIES))
+        {
+            chosen[v] = normal(v);
+        }
+    }
+
+    keep_own();
 }
 
 /* a button; returns the system sound for it (CallSystemSe), or -1 */
 int pcRmInput(int button)
 {
     int dir = (button == RM_LEFT) ? -1 : (button == RM_RIGHT) ? 1 : 0;
+    int r = page_row[page];
 
     switch (state)
     {
     case RM_PAGE:
-        if ((button == RM_CANCEL) || ((button == RM_OK) && (row == R_BACK)))
+        if ((button == RM_CANCEL) || ((button == RM_OK) && (rows[r].type == R_BACK)))
         {
-            save_settings();
-            state = RM_CLOSED;
+            if (page == P_MAIN)
+            {
+                save_settings();
+                state = RM_CLOSED;
+            }
+            else
+            {
+                page = pages[page].parent;
+            }
+
             return 0;
         }
 
@@ -625,30 +1178,42 @@ int pcRmInput(int button)
         {
             do
             {
-                row = (row + ((button == RM_UP) ? R_BACK : 1)) % (R_BACK + 1);
-            } while (!row_shown(row));
+                r = (r + ((button == RM_UP) ? ROWS - 1 : 1)) % ROWS;
+            } while (!pcRmShown(r));
 
+            page_row[page] = r;
             return 2;
         }
 
         if (button == RM_OK)
         {
-            if (row < R_START)
+            if (rows[r].to >= 0)
             {
-                change(1);
-                return 2;
+                page = rows[r].to;
+                return 3;
             }
 
-            asking_switch = (row == R_SWITCH);
-            yes = asking_switch || !has_random_saves();
-            state = RM_CONFIRM;
-            return 3;
+            if (rows[r].type == R_RESET)
+            {
+                reset_page();
+                return 3;
+            }
+
+            if ((rows[r].type == R_START) || (rows[r].type == R_SWITCH))
+            {
+                asking_switch = (rows[r].type == R_SWITCH);
+                yes = asking_switch || !has_random_saves();
+                state = RM_CONFIRM;
+                return 3;
+            }
+
+            /* a slider has no "next" */
+            return ((pcRmSlider(r) < 0.0f) && change(1)) ? 2 : -1;
         }
 
-        if ((dir != 0) && (row < R_START))
+        if ((dir != 0) && ((rows[r].value >= 0) || (rows[r].type == R_PRESET)))
         {
-            change(dir);
-            return 2;
+            return change(dir) ? 2 : -1;
         }
 
         break;

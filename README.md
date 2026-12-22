@@ -179,7 +179,9 @@ match, so `scale=3` at 16:9 renders at 2560x1440.
 
 **In the game**: with `cvx-rando-cli` (`.exe` on Windows) next to `recvx` and an extracted data
 folder, the title menu has **RANDOM GAME**: pick a preset or set the items, enemies, doors, music
-and characters, and start. The game makes a new seed (well under a minute, about 800 MB), starts
+and characters, and start. **Items**, **Starting items** and **Enemies** open pages of their own with
+BioRand's sliders: the mix of new items and the ammo in a pickup, the weapons that can turn up, the
+kinds of starting weapons, and how often each enemy comes. The game makes a new seed (well under a minute, about 800 MB), starts
 again by itself and goes straight into the new game. The page also switches between the normal game
 and the last random one; each keeps its own saves. `biorand=` in `recvx.ini` names BioRand's folder
 (for its title picture and music) when it is not a `biorand` folder next to or above the game.
