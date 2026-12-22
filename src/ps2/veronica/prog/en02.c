@@ -2195,6 +2195,12 @@ void bhEne02_DD00(BH_PWORK* epw)
 
         epw->flg &= ~0x80000;
         break;
+#ifdef TARGET_PC
+    case 2:
+        /* as in bhEne02_DD01: no shaking once the motion has stopped */
+        epw->flg &= ~0x80000;
+        break;
+#endif
     }
 }
 
@@ -2245,6 +2251,13 @@ void bhEne02_DD01(BH_PWORK* epw)
         
         epw->flg &= ~0x80000;
         break;
+#ifdef TARGET_PC
+    case 2:
+        /* the last frame of the death shakes the camera, and the motion stops there: the scene after the fight
+           ends it, but that scene needs Rodrigo's story flags, which a game with random doors may not have */
+        epw->flg &= ~0x80000;
+        break;
+#endif
     }
 }
 
