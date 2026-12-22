@@ -1,4 +1,5 @@
 /* PC port: Linux (POSIX) implementation of pc_os.h (built with _GNU_SOURCE) */
+#include <dlfcn.h>
 #include <execinfo.h>
 #include <link.h>
 #include <pthread.h>
@@ -16,6 +17,9 @@
 #include <SDL.h>
 
 #include "pc_os.h"
+
+#define PC_WANT_ICON
+#include "pc_linux_assets.h"
 
 void pcLog(const char* fmt, ...);
 void pcLogFlush(void);
@@ -284,6 +288,7 @@ static void* watchdog(void* param)
 {
     int last = -1;
     int stalled = 0;
+    int limit;
 
     (void)param;
 
@@ -300,9 +305,13 @@ static void* watchdog(void* param)
             continue;
         }
 
-        /* checked 4 times a second: a stall of 2 seconds logs the main thread's stack */
-        if ((++stalled == 8) && !watchdog_reported)
+        /* checked 4 times a second: a stall of 2 seconds logs the main thread's stack; 15 seconds
+         * before the first frame, where the graphics driver alone can take more than 2 */
+        limit = (last == 0) ? 15 : 2;
+
+        if ((++stalled == limit * 4) && !watchdog_reported)
         {
+            char why[80];
             int wait;
 
             watchdog_reported = 1;
@@ -318,7 +327,8 @@ static void* watchdog(void* param)
 
             if (stall_depth > 0)
             {
-                print_frames(stall_frames, stall_depth, "watchdog: no frame presented for 2 seconds");
+                snprintf(why, sizeof(why), "watchdog: no frame presented for %d seconds", limit);
+                print_frames(stall_frames, stall_depth, why);
             }
         }
     }
@@ -376,10 +386,41 @@ int pcOsLaunch(const char* exe_path)
     return 1;
 }
 
-/* the window icon is set through SDL on Linux (pcPlatform) */
+/* A laptop's desktop usually runs on the slow GPU inside the processor, and OpenGL programs do too
+ * unless they ask NVIDIA's driver for the other one. Only when its 32-bit OpenGL is installed, and
+ * not when the player set either variable (__NV_PRIME_RENDER_OFFLOAD=0 keeps the slow one). */
+void pcOsPreferFastGpu(void)
+{
+    void* lib;
+
+    if ((getenv("__NV_PRIME_RENDER_OFFLOAD") != NULL) || (getenv("__GLX_VENDOR_LIBRARY_NAME") != NULL) ||
+        (access("/proc/driver/nvidia/version", R_OK) != 0))
+    {
+        return;
+    }
+
+    if ((lib = dlopen("libGLX_nvidia.so.0", RTLD_LAZY | RTLD_LOCAL)) == NULL)
+    {
+        pcLog("video: NVIDIA GPU not used, its 32-bit OpenGL driver is not installed (libnvidia-gl:i386)");
+        return;
+    }
+
+    dlclose(lib);
+    setenv("__NV_PRIME_RENDER_OFFLOAD", "1", 1);
+    setenv("__GLX_VENDOR_LIBRARY_NAME", "nvidia", 1);
+}
+
+/* hwnd is the SDL window here */
 void pcOsSetWindowIcon(void* hwnd)
 {
-    (void)hwnd;
+    SDL_Surface* icon = SDL_CreateRGBSurfaceWithFormatFrom((void*)pc_icon_pixels, PC_ICON_SIZE, PC_ICON_SIZE, 32,
+                                                           PC_ICON_SIZE * 4, SDL_PIXELFORMAT_RGBA32);
+
+    if (icon != NULL)
+    {
+        SDL_SetWindowIcon((SDL_Window*)hwnd, icon);
+        SDL_FreeSurface(icon);
+    }
 }
 
 void pcOsInstallDiagnostics(void)

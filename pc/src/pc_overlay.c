@@ -1,4 +1,4 @@
-/* PC port: text drawn with Windows' own font into bitmaps that the renderer shows
+/* PC port: text drawn with Windows' own font (elsewhere: a built-in one) into bitmaps that the renderer shows
  * (gsRendererPresent): a notice instead of the game picture (the "return to the title screen?"
  * question), and the build number at the bottom of the title screen. */
 #ifdef _WIN32
@@ -11,6 +11,11 @@
 #include <string.h>
 
 #include "../res/version.h"
+
+#ifndef _WIN32
+#define PC_WANT_FONT
+#include "pc_linux_assets.h"
+#endif
 
 typedef struct {
     unsigned char* rgba;              /* top row first */
@@ -133,14 +138,140 @@ static int render(OverlayImage* out, const char* text, int line_h, int transpare
 }
 #else
 
-/* no system font yet outside Windows: no text */
+/* no GDI outside Windows: the letters come from pc_linux_assets.h, scaled to the size wanted */
+static const PcGlyph* glyph_of(char c)
+{
+    return &pc_font_glyphs[((c >= 32) && (c < 127)) ? c - 32 : '?' - 32];
+}
+
+static float line_width(const char* text, float scale)
+{
+    float w = 0.0f;
+
+    for (; (*text != 0) && (*text != '\n'); text++)
+    {
+        w += glyph_of(*text)->advance * scale;
+    }
+
+    return w;
+}
+
+/* coverage (0 to 255) of a glyph at x, y in its own pixels, between its four nearest ones */
+static float glyph_at(const PcGlyph* g, float x, float y)
+{
+    const unsigned char* p = pc_font_pixels + g->offset;
+    int x0, y0, i;
+    float fx, fy, sum = 0.0f;
+
+    x += 1.0f - 0.5f;   /* kept positive, so the casts round down */
+    y += 1.0f - 0.5f;
+
+    if ((x < 0.0f) || (y < 0.0f))
+    {
+        return 0.0f;
+    }
+
+    x0 = (int)x;
+    y0 = (int)y;
+    fx = x - (float)x0;
+    fy = y - (float)y0;
+
+    for (i = 0; i < 4; i++)
+    {
+        int px = x0 - 1 + (i & 1), py = y0 - 1 + (i >> 1);
+
+        if ((px >= 0) && (py >= 0) && (px < g->w) && (py < g->h))
+        {
+            sum += (float)p[py * g->w + px] * ((i & 1) ? fx : 1.0f - fx) * ((i >> 1) ? fy : 1.0f - fy);
+        }
+    }
+
+    return sum;
+}
+
+static void draw_glyph(unsigned char* cover, int w, int height, const PcGlyph* g, float x, float y, float scale)
+{
+    int px, py, i;
+    int x0 = (int)(x + (float)g->x * scale) - 1, x1 = (int)(x + (float)(g->x + g->w) * scale) + 2;
+    int y0 = (int)(y + (float)g->y * scale) - 1, y1 = (int)(y + (float)(g->y + g->h) * scale) + 2;
+
+    for (py = (y0 > 0) ? y0 : 0; (py < y1) && (py < height); py++)
+    {
+        for (px = (x0 > 0) ? x0 : 0; (px < x1) && (px < w); px++)
+        {
+            float sum = 0.0f;
+            int c;
+
+            /* 4 x 4 samples a pixel: small text stays smooth */
+            for (i = 0; i < 16; i++)
+            {
+                sum += glyph_at(g, ((float)px + ((float)(i & 3) + 0.5f) / 4.0f - x) / scale - (float)g->x,
+                                ((float)py + ((float)(i >> 2) + 0.5f) / 4.0f - y) / scale - (float)g->y);
+            }
+
+            c = cover[py * w + px] + (int)(sum / 16.0f + 0.5f);
+            cover[py * w + px] = (unsigned char)((c > 255) ? 255 : c);
+        }
+    }
+}
+
 static int render(OverlayImage* out, const char* text, int line_h, int transparent)
 {
-    (void)out;
-    (void)text;
-    (void)line_h;
-    (void)transparent;
-    return 0;
+    /* as the Windows text: letters 11/20 of line_h, lines as high as the font */
+    float scale = (float)line_h * 11.0f / 20.0f / (float)PC_FONT_EM;
+    float step = (float)PC_FONT_HEIGHT * scale, widest = 0.0f, y = (float)(line_h / 4);
+    unsigned char* cover;
+    const char* s;
+    int w, height, i, lines = 0;
+
+    for (s = text; s != NULL; s = strchr(s, '\n'))
+    {
+        float lw;
+
+        s += (lines > 0);
+        lw = line_width(s, scale);
+        widest = (lw > widest) ? lw : widest;
+        lines++;
+    }
+
+    w = (int)widest + 1 + line_h;
+    height = (int)(step * (float)lines) + 1 + line_h / 2;
+    cover = calloc(w, height);
+    free(out->rgba);
+    out->rgba = malloc(w * height * 4);
+
+    if ((cover == NULL) || (out->rgba == NULL))
+    {
+        free(cover);
+        free(out->rgba);
+        out->rgba = NULL;
+        return 0;
+    }
+
+    for (s = text; *s != 0; y += step)
+    {
+        float x = ((float)w - line_width(s, scale)) / 2.0f;
+
+        for (; (*s != 0) && (*s != '\n'); s++)
+        {
+            draw_glyph(cover, w, height, glyph_of(*s), x, y, scale);
+            x += glyph_of(*s)->advance * scale;
+        }
+
+        s += (*s == '\n');
+    }
+
+    for (i = 0; i < w * height; i++)
+    {
+        /* transparent: grey premultiplied by its coverage, see the Windows version */
+        memset(out->rgba + i * 4, cover[i] * (transparent ? 200 : 235) / 255, 3);
+        out->rgba[i * 4 + 3] = transparent ? out->rgba[i * 4] : 255;
+    }
+
+    free(cover);
+    out->w = w;
+    out->h = height;
+    return 1;
 }
 #endif
 

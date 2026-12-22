@@ -123,7 +123,7 @@ typedef ptrdiff_t GLintptr;
     X(void, glDrawArrays, (GLenum mode, GLint first, GLsizei count)) \
     X(void, glReadPixels, (GLint x, GLint y, GLsizei w, GLsizei h, GLenum fmt, GLenum type, void* data)) \
     X(void, glPixelStorei, (GLenum p, GLint v)) \
-    X(GLenum, glGetError, (void))     X(void, glCompressedTexImage2D, (GLenum target, GLint level, GLenum ifmt, GLsizei w, GLsizei h, GLint border, GLsizei size, const void* data))     X(const GLubyte*, glGetStringi, (GLenum name, GLuint index))     X(void, glGetIntegerv, (GLenum pname, GLint* data))
+    X(GLenum, glGetError, (void))     X(void, glCompressedTexImage2D, (GLenum target, GLint level, GLenum ifmt, GLsizei w, GLsizei h, GLint border, GLsizei size, const void* data))     X(const GLubyte*, glGetString, (GLenum name))     X(const GLubyte*, glGetStringi, (GLenum name, GLuint index))     X(void, glGetIntegerv, (GLenum pname, GLint* data))
 
 #define PC_GL_DECLARE(ret, name, args) typedef ret (APIENTRY* PFN_pc_##name) args; extern PFN_pc_##name pc_##name;
 PC_GL_FUNCS(PC_GL_DECLARE)
@@ -189,6 +189,7 @@ PC_GL_FUNCS(PC_GL_DECLARE)
 #define glPixelStorei pc_glPixelStorei
 #define glGetError pc_glGetError
 #define glCompressedTexImage2D pc_glCompressedTexImage2D
+#define glGetString pc_glGetString
 #define glGetStringi pc_glGetStringi
 #define glGetIntegerv pc_glGetIntegerv
 

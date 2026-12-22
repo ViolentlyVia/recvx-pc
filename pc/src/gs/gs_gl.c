@@ -916,6 +916,7 @@ void gsRendererInit(void)
         gsReplaceInit();
     }
 
+    pcLog("gs: OpenGL %s on %s", (const char*)glGetString(GL_VERSION), (const char*)glGetString(GL_RENDERER));
     pcLog("gs: renderer ready (internal resolution x%d horizontal, x%d vertical)", pcGsScaleX, pcGsScale);
 }
 

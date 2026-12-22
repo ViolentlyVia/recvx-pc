@@ -349,6 +349,11 @@ int pcOsLaunch(const char* exe_path)
     return 1;
 }
 
+/* Windows and the driver choose */
+void pcOsPreferFastGpu(void)
+{
+}
+
 void pcOsSetWindowIcon(void* hwnd)
 {
     HICON big = (HICON)LoadImageA(GetModuleHandleA(NULL), MAKEINTRESOURCEA(1), IMAGE_ICON,

@@ -224,6 +224,16 @@ void pcPlatformFatal(const char* fmt, ...)
     exit(1);
 }
 
+#ifndef _WIN32
+/* no settings app here: say where the game files go */
+void pcPlatformNotSetUp(void)
+{
+    pcPlatformFatal("The game is not set up yet.\n\n"
+                    "It needs the files from your own copy of the game: a disc image (.iso) of Resident Evil "
+                    "Code: Veronica X for the US PlayStation 2 (SLUS-20184).\n\n"
+                    "Put the .iso next to recvx, or give the folder with the extracted files as data= in recvx.ini.");
+}
+#else
 void pcPlatformNotSetUp(void)
 {
     static const SDL_MessageBoxButtonData buttons[] = {
@@ -252,11 +262,7 @@ void pcPlatformNotSetUp(void)
     box.buttons = buttons;
 
     pcPlatformExeDir(dir, sizeof(dir));
-#ifdef _WIN32
     snprintf(exe, sizeof(exe), "%s\\recvx-config.exe", dir);
-#else
-    snprintf(exe, sizeof(exe), "%s/recvx-config", dir);
-#endif
 
     if ((SDL_ShowMessageBox(&box, &choice) == 0) && (choice == 1) && !pcOsLaunch(exe))
     {
@@ -266,6 +272,7 @@ void pcPlatformNotSetUp(void)
 
     exit(1);
 }
+#endif
 
 void pcPlatformExeDir(char* out, int size)
 {
@@ -749,6 +756,7 @@ void pcVideoInit(void)
     }
 
     pcOsInstallDiagnostics();
+    pcOsPreferFastGpu();
     SDL_SetMainReady();
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_AUDIO) != 0)
@@ -797,6 +805,8 @@ void pcVideoInit(void)
             pcOsSetWindowIcon(info.info.win.window);
         }
     }
+#else
+    pcOsSetWindowIcon(window);
 #endif
 
     /* the windowed size and spot, also when starting fullscreen or maximized */
@@ -1519,7 +1529,11 @@ static void save_event(const SDL_Event* ev)
     {
         if (!enabled)
         {
+#ifdef _WIN32
             title_notice_show("Save anywhere is off: turn it on in recvx-config.exe");
+#else
+            title_notice_show("Save anywhere is off: set debug_save=1 in recvx.ini");
+#endif
             pcLog("save anywhere key pressed, but debug_save is off");
             return;
         }

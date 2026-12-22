@@ -1,10 +1,11 @@
 """Build the PC executable for Linux (build_pc/linux/recvx) with 32-bit GCC.
 
-usage: python3 pc/tools/build_linux.py [--debug] [--clean]
+usage: python3 pc/tools/build_linux.py [--debug] [--clean] [--out DIR]
 Needs gcc-multilib and the i386 SDL2 and OpenGL development packages (libsdl2-dev:i386,
 libgl-dev:i386). Optimised by default; --debug builds without optimisation (separate object
 directory). Compiles changed sources in parallel; failing compiles are listed, and the link step
-only runs when everything compiled.
+only runs when everything compiled. --out puts the program and its objects in another folder
+(for a checkout inside a synced folder such as OneDrive).
 """
 import argparse, os, re, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -70,14 +71,16 @@ def stale(src):
 
 
 def main():
+    global OUT_DIR, OBJ_DIR, EXE
     ap = argparse.ArgumentParser()
     ap.add_argument("--debug", action="store_true")
     ap.add_argument("--clean", action="store_true")
+    ap.add_argument("--out", metavar="DIR", default=OUT_DIR)
     opts = ap.parse_args()
 
-    global OBJ_DIR
-    if opts.debug:
-        OBJ_DIR = os.path.join(OUT_DIR, "obj_debug")
+    OUT_DIR = os.path.abspath(os.path.expanduser(opts.out))
+    OBJ_DIR = os.path.join(OUT_DIR, "obj_debug" if opts.debug else "obj")
+    EXE = os.path.join(OUT_DIR, "recvx")
 
     if opts.clean and os.path.isdir(OBJ_DIR):
         shutil.rmtree(OBJ_DIR)
@@ -112,7 +115,7 @@ def main():
     if r.returncode != 0:
         unresolved = sorted(set(re.findall(r"undefined reference to `(\w+)'", out)))
         if unresolved:
-            print(f"{len(unresolved)} unresolved symbols (full list in build_pc/linux/link.log)")
+            print(f"{len(unresolved)} unresolved symbols (full list in {os.path.join(OUT_DIR, 'link.log')})")
             with open(os.path.join(OUT_DIR, "unresolved.txt"), "w") as f:
                 f.write("\n".join(unresolved) + "\n")
         else:
