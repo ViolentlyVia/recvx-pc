@@ -142,10 +142,25 @@ public sealed class GameFolder
         if (ini.Get("saves_normal") == null)
             ini.Set("saves_normal", ini.Get("saves") is { Length: > 0 } own ? own : "*");
         var id = seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        ini.Set("mod", $@"{RandoFolder}\{id}");
+        ini.Set("mod", RandoFolder + System.IO.Path.DirectorySeparatorChar + id);
         ini.Set("saves", SavesFolder);
         ini.Save();
         System.IO.Directory.CreateDirectory(SavesDirectory);
+    }
+
+    /// <summary>
+    /// Makes a finished mod folder the active seed: it moves to the seed's place, recvx.ini
+    /// points at it, and the previous seed and its saves go. In that order, so that a run
+    /// stopped halfway leaves either the old game or the new one.
+    /// </summary>
+    public void Activate(string finished, int seed)
+    {
+        var target = SeedDirectory(seed);
+        DeleteFolder(new DirectoryInfo(target));
+        System.IO.Directory.Move(finished, target);
+        Play(seed);
+        ClearRandomSaves();
+        DeleteOtherSeeds(seed);
     }
 
     /// <summary>Whether the random runs' save folder holds anything.</summary>
@@ -189,8 +204,8 @@ public sealed class GameFolder
     public IReadOnlyList<string> DeleteOtherSeeds(int keep)
     {
         var failed = new List<string>();
-        var kept = System.IO.Path.GetFullPath(SeedDirectory(keep)).TrimEnd('\\');
-        foreach (var d in SeedFolders().Where(d => !string.Equals(d.FullName.TrimEnd('\\'), kept, StringComparison.OrdinalIgnoreCase)))
+        var kept = System.IO.Path.GetFullPath(SeedDirectory(keep)).TrimEnd(System.IO.Path.DirectorySeparatorChar);
+        foreach (var d in SeedFolders().Where(d => !string.Equals(d.FullName.TrimEnd(System.IO.Path.DirectorySeparatorChar), kept, StringComparison.OrdinalIgnoreCase)))
         {
             try
             {
@@ -209,7 +224,7 @@ public sealed class GameFolder
     /// the emptied folder for a moment after its files go, so the delete is tried again for
     /// about two seconds before it gives up.
     /// </summary>
-    private static void DeleteFolder(DirectoryInfo dir)
+    public static void DeleteFolder(DirectoryInfo dir)
     {
         for (var attempt = 1; ; attempt++)
         {

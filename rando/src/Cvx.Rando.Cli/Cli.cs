@@ -36,6 +36,7 @@ internal static partial class Cli
                 "verify-data" => VerifyData(options),
                 "dump-script" => DumpScript(options),
                 "generate" => Generate(options),
+                "play" => Play(options),
                 "save-rooms" => ListSaveRooms(options),
                 "room-memory" => RoomMemory(options),
                 "dump-enemies" => DumpEnemies(options),
@@ -100,6 +101,9 @@ internal static partial class Cli
                                                  rando.ini, rando_doors.txt, spoiler.txt, graph.dot,
                                                  graph.dgml) for recvx-pc's mod=; --check then plays it
                                                  through and reads the folder back (exit code 3 when wrong)
+              play --game <dir> [--data <dir>] [generate's settings]
+                                                 what the game's RANDOM GAME menu runs: a new seed in
+                                                 the game folder, made the active one when complete
               dump-script <RM_xxxx> [--from <hex>] [--to <hex>]
                                                  a room's script opcodes with their file offsets
               swap-enemies <RM_xxxx> --donor <RM_xxxx>:<enemy index> [--only <types>] [--effect <n>] [--out <dir>]
@@ -516,10 +520,9 @@ internal static partial class Cli
         return 0;
     }
 
-    private static int Generate(Options options)
-    {
-        var seed = options.Get("seed") is { } s ? int.Parse(s) : Random.Shared.Next(0, 1_000_000);
-        var settings = new RandoSettings
+    /// <summary>The settings <c>generate</c> and <c>play</c> take as options.</summary>
+    private static RandoSettings ReadSettings(Options options, int seed) =>
+        new()
         {
             Seed = seed,
             ItemMode = options.Get("mode")?.ToLowerInvariant() == "custom" ? ItemMode.Custom : ItemMode.Shuffle,
@@ -550,6 +553,11 @@ internal static partial class Cli
             EnemyRooms = options.Get("enemy-rooms") is { } erm ? int.Parse(erm) : 5,
             EnemiesInSaveRooms = options.Has("enemies-in-save-rooms"),
         };
+
+    private static int Generate(Options options)
+    {
+        var seed = options.Get("seed") is { } s ? int.Parse(s) : Random.Shared.Next(0, 1_000_000);
+        var settings = ReadSettings(options, seed);
         if (options.Get("share") is { } code)
         {
             // a share code from the app sets everything

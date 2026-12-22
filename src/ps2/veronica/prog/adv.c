@@ -1337,7 +1337,7 @@ int Adv_FirstWarningMessage()
              * warning pictures are left out */
             extern int pcIniGetInt(const char* key, int def);
 
-            if (pcIniGetInt("skip_intro", 0) != 0)
+            if ((pcIniGetInt("skip_intro", 0) != 0) || pcAutoNewGame(1))
             {
                 ap->Mode = -1;
                 break;
@@ -1630,6 +1630,71 @@ void DisplayPressStartPlate(float FadeRate)
     AdvEasyDrawTextureS(1, ((unsigned int)FadeRate << 24) | 0xFFFFFF, qp, FadeRate, 1, temp);
 }
 
+#ifdef TARGET_PC
+#include "../../../../pc/include/pc_rando_menu.h"
+
+/* PC: RANDOM GAME in the title menu, its command (0 load, 1 new, 2 option, 3 battle game) */
+#define PC_CMD_RANDOM 4
+
+/* "RANDOM GAME" out of the letters of the menu's other words: x in the texture, width, the word's
+ * row, and the space before it */
+static const struct { short u, w, v; float gap; } pc_random_letters[] = {
+    { 125, 22, 32, 0.0f },     /* R of PRESS */
+    { 70, 24, 64, 1.0f },      /* A of LOAD */
+    { 34, 24, 96, 0.5f },      /* N of NEW */
+    { 95, 23, 64, 2.5f },      /* D of LOAD */
+    { 46, 24, 64, 2.0f },      /* O of LOAD */
+    { 178, 29, 64, 1.5f },     /* M of GAME */
+    { 130, 99, 64, 11.0f },    /* GAME of LOAD GAME */
+};
+
+/* the title menu with RANDOM GAME in it, looking as the original one below */
+static void pc_game_mode_plate(int Cursor, int CursorMax, float FadeRate, int Flag)
+{
+    static const float VDef[4] = { 64.0f, 96.0f, 128.0f, 224.0f };
+    ADV_WORK* ap = (ADV_WORK*)&AdvWork;
+    float y = (CursorMax > 4) ? 260.0f : 272.0f, step = (CursorMax > 4) ? 26.0f : 32.0f;
+    int i, j;
+
+    for (i = 0; i < CursorMax; i++, y += step)
+    {
+        unsigned int Alpha = (unsigned int)FadeRate, Color = 0x7F7F7F;
+
+        if (i == Cursor)
+        {
+            Alpha += (unsigned int)ap->FlushCount2;
+            Color = ap->FontBaseColor;
+        }
+
+        Color |= (Flag == 0) ? 0xFF000000 : (Alpha << 24);
+
+        if (ap->ModeCommandId[i] != PC_CMD_RANDOM)
+        {
+            SetQuadPos(64.0f, y, 513.0f, 33.0f, &Qtex[1]);
+            SetQuadUv2(0, VDef[(int)ap->ModeCommandId[i]], 513.0f, 33.0f, 1, &Qtex[1]);
+            AdvEasyDrawTextureS(1, Color, &Qtex[1], 0.5f, 1, FadeRate);
+        }
+        else
+        {
+            float x = 60.0f;
+
+            for (j = 0; j < (int)(sizeof(pc_random_letters) / sizeof(pc_random_letters[0])); j++)
+            {
+                x += pc_random_letters[j].gap;
+                SetQuadPos(x, y, pc_random_letters[j].w + 1.0f, 33.0f, &Qtex[1]);
+                SetQuadUv2(pc_random_letters[j].u, pc_random_letters[j].v, pc_random_letters[j].w + 1.0f, 33.0f, 1, &Qtex[1]);
+                AdvEasyDrawTextureS(1, Color, &Qtex[1], 0.5f, 1, FadeRate);
+                x += pc_random_letters[j].w;
+            }
+        }
+    }
+
+    FlushPlate();
+
+    DisplayTitleBg();
+}
+#endif
+
 // 95.58% matching
 void DisplayGameModePlate(int Cursor, int CursorMax, float FadeRate, int Flag)
 {
@@ -1640,6 +1705,14 @@ void DisplayGameModePlate(int Cursor, int CursorMax, float FadeRate, int Flag)
     int DivTbl[4] = { 2, 2, 2, 2 }; 
     float PosYDef[2][4] = { { 288.0f, 320.0f, 352.0f, 384.0f }, { 272.0f, 304.0f, 336.0f, 368.0f } }; 
     float VDef[2][4] = { { 64.0f, 96.0f, 128.0f, 224.0f }, { 64.0f, 96.0f, 224.0f, 128.0f } }; 
+
+#ifdef TARGET_PC
+    if (pcRandoMenuAvailable())
+    {
+        pc_game_mode_plate(Cursor, CursorMax, FadeRate, Flag);
+        return;
+    }
+#endif
 
     DivTbl[Cursor] = 1;
 
@@ -2029,6 +2102,16 @@ int CheckButton(int Level, int Flag, int MaxFlag)
                 
                 TitleCall(ap->PortId, 6);
                 break;
+#ifdef TARGET_PC
+            case PC_CMD_RANDOM:
+                CallSystemSe(0, 3);
+
+                pcRmOpen();
+
+                ap->NextMode = 20;
+                ap->Mode = 10;
+                break;
+#endif
             }
             
             break;
@@ -2079,6 +2162,10 @@ int CheckStartButton()
 } 
 
 // 99.79% matching
+#ifdef TARGET_PC
+static int pc_random_page(int PortId, int Flag);
+#endif
+
 int Adv_BioCvTitle() 
 { 
     ADV_WORK* ap;
@@ -2195,8 +2282,50 @@ int Adv_BioCvTitle()
             }
         }
  
+#ifdef TARGET_PC
+        /* PC: RANDOM GAME after NEW GAME */
+        if (pcRandoMenuAvailable())
+        {
+            for (i = ap->CursorMax[0]; i > 2; i--)
+            {
+                ap->ModeCommandId[i] = ap->ModeCommandId[i - 1];
+            }
+
+            ap->ModeCommandId[2] = PC_CMD_RANDOM;
+            ap->CursorMax[0]++;
+
+            if (ap->Cursor[0] >= 2)
+            {
+                ap->Cursor[0]++;
+            }
+
+            /* its page is written with the game's font, loaded first as the options do */
+            ap->Mode = 22;
+            break;
+        }
+#endif
+
         ap->Mode = 1; 
         break; 
+#ifdef TARGET_PC
+    case 22:
+        ap->ptr[0] = bhGetFreeMemory(GetInsideFileSize(sys->sys_partid, 1), 32);
+
+        RequestReadInsideFile(sys->sys_partid, 1, ap->ptr[0]);
+
+        ap->Mode = 23;
+        break;
+    case 23:
+        CheckReadEndAdvInsideFile2(24);
+        break;
+    case 24:
+        bhSetFontTexture(ap->ptr[0]);
+
+        AllFreeAdvMemory();
+
+        ap->Mode = 1;
+        break;
+#endif
     case 1:
         sys->ss_flg |= 0x20000; 
         
@@ -2228,6 +2357,28 @@ int Adv_BioCvTitle()
     case 4:
         if (CheckAdvFade() == 0)
         { 
+#ifdef TARGET_PC
+            /* PC: started again by RANDOM GAME: NEW GAME is chosen at once */
+            if (pcAutoNewGame(0))
+            {
+                ap->DepthLevel = 1;
+
+                sys->ss_flg |= 0x20000;
+
+                Pad[ap->PortId].Flag = 0;
+
+                ap->AppMode = 1;
+                ap->FromTitle = 0;
+                ap->LastLevel = 0;
+
+                sys->gm_mode = 0;
+
+                TitleCall(ap->PortId, 2);
+
+                DisplayTitleBg();
+                break;
+            }
+#endif
             switch (ap->FromTitle) 
             { 
             case 0:
@@ -2390,6 +2541,23 @@ int Adv_BioCvTitle()
         
         FadeOutPlate(); 
         break; 
+#ifdef TARGET_PC
+    case 20:
+        FadeInPlate(21);
+
+        pc_random_page(ap->PortId, 0);
+        break;
+    case 21:
+        if (pc_random_page(ap->PortId, 1) == 0)
+        {
+            ap->FlushCount = 0;
+            ap->FlushSpeed = 32.0f;
+
+            ap->Mode = 8;
+        }
+
+        break;
+#endif
     case 11:
         FadeInPlate(12); 
         
@@ -2779,6 +2947,193 @@ static void pc_opt_text(float x, float y, const char* s, unsigned int argb, int 
 
         pos.x += pc_opt_advance(c);
     }
+}
+
+/* RANDOM GAME (pc_rando_menu.c): a dark panel over the title picture, thin lines, the chosen row in
+ * a box with its value between arrows, and what it means below */
+#define PC_RM_LINE    0xFF9A917C
+#define PC_RM_RED     0xFFB01818
+
+static void pc_rm_rect(float x0, float y0, float x1, float y1, float z, unsigned int color)
+{
+    NJS_POLYGON_VTX p[4];
+
+    p[0].x = p[1].x = x0;
+    p[2].x = p[3].x = x1;
+    p[0].y = p[2].y = y0;
+    p[1].y = p[3].y = y1;
+    p[0].z = p[1].z = p[2].z = p[3].z = z;
+    p[0].col = p[1].col = p[2].col = p[3].col = color;
+
+    njDrawPolygon(p, 4, 1);
+}
+
+static void pc_rm_frame(float x0, float y0, float x1, float y1, float z, unsigned int color)
+{
+    pc_rm_rect(x0, y0, x1, y0 + 1.0f, z, color);
+    pc_rm_rect(x0, y1 - 1.0f, x1, y1, z, color);
+    pc_rm_rect(x0, y0, x0 + 1.4f, y1, z, color);   /* the 640 wide picture is squeezed to 4:3 or less */
+    pc_rm_rect(x1 - 1.4f, y0, x1, y1, z, color);
+}
+
+/* an arrow head pointing left (dir -1) or right (1), its tip at x */
+static void pc_rm_arrow(float x, float y, int dir, float z, unsigned int color)
+{
+    NJS_POLYGON_VTX p[4];
+
+    p[0].x = x;
+    p[1].x = p[2].x = p[3].x = x - (7.0f * dir);
+    p[0].y = y;
+    p[1].y = y - 5.0f;
+    p[2].y = p[3].y = y + 5.0f;
+    p[0].z = p[1].z = p[2].z = p[3].z = z;
+    p[0].col = p[1].col = p[2].col = p[3].col = color;
+
+    njDrawPolygon(p, 4, 1);
+}
+
+static void pc_rm_list(void)
+{
+    int rows = pcRmRows(), row = pcRmRow(), i;
+    float y = 106.0f;
+
+    for (i = 0; i < rows; i++)
+    {
+        const char* value = pcRmValue(i);
+        unsigned int c = (i == row) ? PC_OPT_LIT : pcRmDimmed(i) ? 0x4F8F8F8F : PC_OPT_DIM;
+
+        if (!pcRmShown(i))
+        {
+            continue;
+        }
+
+        if ((i == 1) || ((value[0] == 0) && (pcRmValue(i - 1)[0] != 0)))
+        {
+            y += 8.0f;   /* the preset, the settings, and what to do: three groups */
+        }
+
+        if (i == row)
+        {
+            pc_rm_rect(84.0f, y - 3.0f, 556.0f, y + 20.0f, 0.62f, 0x90401010);
+            pc_rm_rect(84.0f, y - 3.0f, 88.0f, y + 20.0f, 0.64f, PC_RM_RED);
+            pc_rm_frame(84.0f, y - 3.0f, 556.0f, y + 20.0f, 0.63f, PC_RM_LINE);
+
+            if (value[0] != 0)
+            {
+                pc_rm_arrow(368.0f, y + 8.5f, -1, 0.64f, 0xFFE0D8C0);
+                pc_rm_arrow(544.0f, y + 8.5f, 1, 0.64f, 0xFFE0D8C0);
+            }
+        }
+
+        bhFontScaleSet(0.65f, 0.65f, 1.0f);
+        pc_opt_text(100.0f, y, pcRmLabel(i), c, 0);
+        pc_opt_text(526.0f, y, value, c, 1);
+        y += 24.0f;
+    }
+}
+
+/* returns 0 when the page was left */
+static int pc_random_page(int PortId, int Flag)
+{
+    static const struct { int mask; int button; } keys[] = {
+        { 0x1000, RM_UP }, { 0x4000, RM_DOWN }, { 0x8000, RM_LEFT }, { 0x2000, RM_RIGHT },
+    };
+    float scale_x = FontScaleX, scale_y = FontScaleY, scale_cr = FontScaleCR;
+    int state = pcRmState(), button = -1, i;
+
+    CheckAdvScreenSaverStopKey(PortId);
+
+    if (Flag != 0)
+    {
+        if ((Pad[PortId].press & (AdvGetOkButton() | 0x800)))
+        {
+            button = RM_OK;
+        }
+        else if ((Pad[PortId].press & AdvGetCancelButton()))
+        {
+            button = RM_CANCEL;
+        }
+        else
+        {
+            for (i = 0; i < 4; i++)
+            {
+                if ((Pad[PortId].Rept & keys[i].mask))
+                {
+                    button = keys[i].button;
+                }
+            }
+        }
+
+        if ((button >= 0) && ((i = pcRmInput(button)) >= 0))
+        {
+            CallSystemSe(0, i);
+        }
+
+        state = pcRmState();
+    }
+
+    pc_rm_rect(64.0f, 58.0f, 576.0f, 438.0f, 0.6f, 0xD8060505);
+    pc_rm_frame(64.0f, 58.0f, 576.0f, 438.0f, 0.61f, PC_RM_LINE);
+    pc_rm_rect(84.0f, 94.0f, 556.0f, 96.0f, 0.61f, PC_RM_RED);
+
+    bhFontScaleSet(0.9f, 0.9f, 1.0f);
+    pc_opt_text(84.0f, 66.0f, "RANDOM GAME", PC_OPT_LIT, 0);
+
+    if ((state == RM_PAGE) || (state == RM_CLOSED))
+    {
+        pc_rm_list();
+
+        pc_rm_rect(84.0f, 392.0f, 556.0f, 393.0f, 0.61f, PC_RM_LINE);
+        bhFontScaleSet(0.55f, 0.55f, 1.0f);
+        pc_opt_text(-1.0f, 398.0f, pcRmHelp(), PC_OPT_HALF, 0);
+        bhFontScaleSet(0.5f, 0.5f, 1.0f);
+        pc_opt_text(-1.0f, 417.0f, "Left / Right: change      OK: select      Cancel: back", PC_OPT_DIM, 0);
+    }
+    else if (state == RM_CONFIRM)
+    {
+        float x = pcRmYes() ? 200.0f : 350.0f;
+
+        bhFontScaleSet(0.8f, 0.8f, 1.0f);
+        pc_opt_text(-1.0f, 180.0f, pcRmQuestion(0), PC_OPT_LIT, 0);
+        bhFontScaleSet(0.55f, 0.55f, 1.0f);
+        pc_opt_text(-1.0f, 220.0f, pcRmQuestion(1), PC_OPT_HALF, 0);
+
+        pc_rm_rect(x, 272.0f, x + 90.0f, 300.0f, 0.62f, 0x90401010);
+        pc_rm_frame(x, 272.0f, x + 90.0f, 300.0f, 0.63f, PC_RM_LINE);
+        bhFontScaleSet(0.75f, 0.75f, 1.0f);
+        pc_opt_text(222.0f, 277.0f, "YES", pcRmYes() ? PC_OPT_LIT : PC_OPT_DIM, 0);
+        pc_opt_text(380.0f, 277.0f, "NO", pcRmYes() ? PC_OPT_DIM : PC_OPT_LIT, 0);
+    }
+    else
+    {
+        char text[32];
+
+        bhFontScaleSet(0.8f, 0.8f, 1.0f);
+        pc_opt_text(-1.0f, 180.0f, (state == RM_FAILED) ? "No random game was made" : "Making your random game", PC_OPT_LIT, 0);
+        bhFontScaleSet(0.55f, 0.55f, 1.0f);
+        pc_opt_text(-1.0f, 220.0f, pcRmStatus(), PC_OPT_HALF, 0);
+
+        if (state != RM_FAILED)
+        {
+            pc_rm_frame(140.0f, 252.0f, 500.0f, 264.0f, 0.62f, PC_RM_LINE);
+            pc_rm_rect(143.0f, 255.0f, 143.0f + (354.0f * pcRmProgress()), 261.0f, 0.62f, PC_RM_RED);
+            sprintf(text, "%d s", pcRmSeconds());
+            pc_opt_text(-1.0f, 272.0f, text, PC_OPT_DIM, 0);
+        }
+
+        pc_opt_text(-1.0f, 410.0f, (state == RM_FAILED) ? "OK: back" : pcRmCanCancel() ? "Cancel: stop" : "", PC_OPT_DIM, 0);
+    }
+
+    bhFontScaleSet(scale_x, scale_y, scale_cr);
+
+    /* the font set its own texture list */
+    AdvEasySetTextureList(0);
+
+    FlushPlate();
+
+    DisplayTitleBg();
+
+    return state != RM_CLOSED;
 }
 
 /* page 0: SCREEN SETUP (display), 1: KEY CONFIG; returns the level to show next */

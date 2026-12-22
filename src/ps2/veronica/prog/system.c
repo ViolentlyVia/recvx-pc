@@ -337,7 +337,9 @@ void bhSysCallWarning()
          * title screen's own demo loop still shows them) */
         extern int pcIniGetInt(const char* key, int def);
 
-        if (pcIniGetInt("skip_intro", 0) != 0)
+        extern int pcAutoNewGame(int peek);
+
+        if ((pcIniGetInt("skip_intro", 0) != 0) || pcAutoNewGame(1))
         {
             sys->tk_flg = 0x300008;
             return;

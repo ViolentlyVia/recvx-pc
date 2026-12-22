@@ -153,6 +153,7 @@ dotnet run --project src/Cvx.Rando.Cli -- <command>
 | `dump-sounds <RM_xxxx>[,...]` | A room's sound pack banks (MULTSPQ1/2.AFS) |
 | `dump-music` | Every music track: discs, length, whether it loops, and the rooms that ask for it (for `data/music.json`) |
 | `room-memory [--recompress] [--all]` | The rooms with the least room to grow in the game's room memory |
+| `play --game <dir> [generate's settings]` | What the game's RANDOM GAME menu runs: writes a new seed to the game folder and, once complete, makes it the active one (the previous seed and its saves go) |
 | `dump-script <RM_xxxx> [--from <hex>] [--to <hex>]` | Lists a room's script opcodes with their file offsets, item names and door targets |
 | `verify-data [--all]` | Checks the built-in room data against the game's rooms (see `data/recv/CHANGES.md`) |
 | `make-mod --out <dir> [--item <RM_xxxx>:<index>=<item id>]... [--ini <key=value>]...` | Builds a test mod folder for recvx-pc (`mod=` in `recvx.ini`) with hand-made item changes and `rando.ini` keys |

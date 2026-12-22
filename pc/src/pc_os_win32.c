@@ -349,6 +349,161 @@ int pcOsLaunch(const char* exe_path)
     return 1;
 }
 
+/* arg in quotes, as the C runtime of the other program takes them apart */
+static int add_arg(char* cmd, size_t size, const char* arg)
+{
+    size_t n = strlen(cmd), slashes = 0;
+
+    if (n + strlen(arg) * 2 + 4 > size)
+    {
+        return 0;
+    }
+
+    if (n != 0)
+    {
+        cmd[n++] = ' ';
+    }
+
+    cmd[n++] = '"';
+
+    for (; *arg != 0; arg++)
+    {
+        slashes = (*arg == '\\') ? slashes + 1 : 0;
+        cmd[n++] = *arg;
+    }
+
+    while (slashes-- > 0)   /* a backslash before the closing quote counts twice */
+    {
+        cmd[n++] = '\\';
+    }
+
+    cmd[n++] = '"';
+    cmd[n] = 0;
+    return 1;
+}
+
+static HANDLE run_process;
+
+int pcOsRun(const char* const* argv, const char* out_path)
+{
+    static HANDLE job;
+    static char cmd[8192];
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    HANDLE out, in;
+    BOOL ok;
+    int i;
+
+    if (run_process != NULL)
+    {
+        return 0;
+    }
+
+    cmd[0] = 0;
+
+    for (i = 0; argv[i] != NULL; i++)
+    {
+        if (!add_arg(cmd, sizeof(cmd), argv[i]))
+        {
+            return 0;
+        }
+    }
+
+    if (job == NULL)
+    {
+        /* gone with the game, even when that crashes */
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION li;
+
+        memset(&li, 0, sizeof(li));
+        li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        job = CreateJobObjectA(NULL, NULL);
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &li, sizeof(li));
+    }
+
+    out = CreateFileA(out_path, GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    in = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL);
+
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = in;
+    si.hStdOutput = out;
+    si.hStdError = out;
+    ok = (out != INVALID_HANDLE_VALUE) &&
+         CreateProcessA(argv[0], cmd, NULL, NULL, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, NULL, NULL, &si, &pi);
+
+    if (out != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(out);
+    }
+
+    if (in != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(in);
+    }
+
+    if (!ok)
+    {
+        return 0;
+    }
+
+    AssignProcessToJobObject(job, pi.hProcess);
+    ResumeThread(pi.hThread);
+    CloseHandle(pi.hThread);
+    run_process = pi.hProcess;
+    return 1;
+}
+
+int pcOsRunResult(void)
+{
+    static DWORD code;
+
+    if (run_process != NULL)
+    {
+        if (WaitForSingleObject(run_process, 0) == WAIT_TIMEOUT)
+        {
+            return -1;
+        }
+
+        GetExitCodeProcess(run_process, &code);
+        CloseHandle(run_process);
+        run_process = NULL;
+    }
+
+    return (int)(code & 0x7FFFFFFF);
+}
+
+void pcOsRunStop(void)
+{
+    if (run_process != NULL)
+    {
+        TerminateProcess(run_process, 130);
+    }
+}
+
+static int restarting;
+
+/* at exit, after the window's and the settings' own exit functions (registered first, so last) */
+static void restart_at_exit(void)
+{
+    char exe[MAX_PATH];
+
+    if (restarting && (GetModuleFileNameA(NULL, exe, sizeof(exe)) != 0))
+    {
+        pcLogFlush();
+        pcOsLaunch(exe);
+    }
+}
+
+void pcOsRestart(const char* name, const char* value)
+{
+    pcLog("restarting (%s=%s)", name, value);
+    _putenv_s(name, value);
+    restarting = 1;
+    exit(0);
+}
+
 /* Windows and the driver choose */
 void pcOsPreferFastGpu(void)
 {
@@ -379,6 +534,7 @@ void pcOsInstallDiagnostics(void)
         return;
     }
 
+    atexit(restart_at_exit);
     InitializeCriticalSection(&sym_lock);
     SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
     SymInitialize(GetCurrentProcess(), NULL, TRUE);

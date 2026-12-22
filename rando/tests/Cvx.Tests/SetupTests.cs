@@ -22,7 +22,7 @@ public sealed class SetupTests : IDisposable
 
         game.Play(42);
         var ini = game.ReadIni();
-        Assert.Equal(@"rando\42", ini.Get("mod"));
+        Assert.Equal(Path.Combine("rando", "42"), ini.Get("mod"));
         Assert.Equal("saves_rando", ini.Get("saves"));
         Assert.Equal(@"D:\my saves", ini.Get("saves_normal"));
         Assert.True(Directory.Exists(Path.Combine(_dir, "saves_rando")));
@@ -52,6 +52,27 @@ public sealed class SetupTests : IDisposable
         Assert.False(game.HasRandomSaves);
         Assert.True(Directory.Exists(game.SavesDirectory));
         Assert.Equal("mine", File.ReadAllText(Path.Combine(_dir, "my saves", "SAVEDATA-00")));
+    }
+
+    [Fact]
+    public void ActivatingASeedReplacesThePreviousOne()
+    {
+        File.WriteAllText(Ini, "scale=2\n");
+        var game = new GameFolder(_dir);
+        Directory.CreateDirectory(game.SeedDirectory(1));
+        game.Play(1);
+        File.WriteAllText(Path.Combine(_dir, "saves_rando", "SAVEDATA-00"), "old run");
+        var partial = Path.Combine(_dir, "rando", ".partial");
+        Directory.CreateDirectory(partial);
+        File.WriteAllText(Path.Combine(partial, "rando.ini"), "seed=2");
+
+        game.Activate(partial, 2);
+
+        Assert.Equal(Path.Combine("rando", "2"), game.ReadIni().Get("mod"));
+        Assert.True(File.Exists(Path.Combine(game.SeedDirectory(2), "rando.ini")));
+        Assert.False(Directory.Exists(partial));
+        Assert.False(Directory.Exists(game.SeedDirectory(1)));
+        Assert.False(game.HasRandomSaves);
     }
 
     [Fact]

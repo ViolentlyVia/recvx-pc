@@ -80,9 +80,9 @@ first (it also fetches BioRand's source for the randomizer).
 powershell -File rando/tools/publish.ps1
 ```
 
-builds the randomizer, `cvx-rando.exe`, as one self-contained file (players install nothing),
-with its licence notices `cvx-rando-notices.txt`, and copies both into `build_pc` next to
-`recvx.exe`. For development, `dotnet build` and `dotnet test` in `rando/` build and test it;
+builds the randomizer, `cvx-rando.exe`, and `cvx-rando-cli.exe` for the game's own menu, each as
+one self-contained file (players install nothing), with the licence notices
+`cvx-rando-notices.txt`, and copies them into `build_pc` next to `recvx.exe`. For development, `dotnet build` and `dotnet test` in `rando/` build and test it;
 the tests that need game data use `build_pc/data`. Python and .NET are only needed to build;
 players need nothing but the programs.
 
@@ -158,6 +158,8 @@ Optional, next to `recvx.exe`, one `key=value` per line (the settings app writes
 | `skip_intro=` | `1` starts at the title screen, without the warning screens, Capcom logo and opening movie (default `0`) |
 | `skip_doors=` | `1` lets OK / Attack (Cross or Square) skip the door animations (default `0`) |
 | `mod=` | folder whose files replace the data folder's files of the same name (relative to the exe; see [Randomizer](#randomizer)) |
+| `random_game=` | written by the title menu's RANDOM GAME page: the settings last used |
+| `biorand=` | BioRand's folder, for that page (see [Randomizer](#randomizer)) |
 | `saves_normal=` | written by the randomizer: your own `saves=` while a randomized game is active (`*` = none) |
 | `window_pos=`, `window_max=` | written by the game: where the window was left, and if it was maximized |
 | `key_<action>=` | keyboard key, by its SDL name (`Z`, `Return`, `Left Shift`, `Keypad 0`, `none`) |
@@ -174,6 +176,14 @@ movies stay at 4:3 in the middle of the screen. The internal resolution rises ho
 match, so `scale=3` at 16:9 renders at 2560x1440.
 
 ## Randomizer
+
+**In the game**: with `cvx-rando-cli` (`.exe` on Windows) next to `recvx` and an extracted data
+folder, the title menu has **RANDOM GAME**: pick a preset or set the items, enemies, doors, music
+and characters, and start. The game makes a new seed (well under a minute, about 800 MB), starts
+again by itself and goes straight into the new game. The page also switches between the normal game
+and the last random one; each keeps its own saves. `biorand=` in `recvx.ini` names BioRand's folder
+(for its title picture and music) when it is not a `biorand` folder next to or above the game.
+On Linux, `rando/tools/publish.sh` builds the program and puts it there.
 
 Start `cvx-rando.exe` next to `recvx.exe` (or "Randomizer..." in `recvx-config.exe`). Its window
 is BioRand's: the first time it takes your RE 1-3 folders from BioRand, and in its settings (the
@@ -210,7 +220,7 @@ in `pc/src/pc_rando.c`):
 
 | Key | Meaning |
 |---|---|
-| `version=` | format version (1); the game refuses a newer one |
+| `version=` | format version (2); the game refuses a newer one |
 | `seed=` | shown in `recvx.log` and the settings app |
 | `pickup_amounts=<id>:<n>,...` | how much a pickup of item `<id>` gives |
 | `fix_rifle_stacking=1` | rifle and assault rifle bullets add to ammo you already carry |
