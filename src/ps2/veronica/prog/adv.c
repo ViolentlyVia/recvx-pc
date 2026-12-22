@@ -1633,10 +1633,10 @@ void DisplayPressStartPlate(float FadeRate)
 #ifdef TARGET_PC
 #include "../../../../pc/include/pc_rando_menu.h"
 
-/* PC: RANDOM GAME in the title menu, its command (0 load, 1 new, 2 option, 3 battle game) */
+/* PC: RANDOM in the title menu, its command (0 load, 1 new, 2 option, 3 battle game) */
 #define PC_CMD_RANDOM 4
 
-/* "RANDOM GAME" out of the letters of the menu's other words: x in the texture, width, the word's
+/* "RANDOM" out of the letters of the menu's other words: x in the texture, width, the word's
  * row, and the space before it */
 static const struct { short u, w, v; float gap; } pc_random_letters[] = {
     { 125, 22, 32, 0.0f },     /* R of PRESS */
@@ -1645,10 +1645,9 @@ static const struct { short u, w, v; float gap; } pc_random_letters[] = {
     { 95, 23, 64, 2.5f },      /* D of LOAD */
     { 46, 24, 64, 2.0f },      /* O of LOAD */
     { 178, 29, 64, 1.5f },     /* M of GAME */
-    { 130, 99, 64, 11.0f },    /* GAME of LOAD GAME */
 };
 
-/* the title menu with RANDOM GAME in it, looking as the original one below */
+/* the title menu with RANDOM in it, looking as the original one below */
 static void pc_game_mode_plate(int Cursor, int CursorMax, float FadeRate, int Flag)
 {
     static const float VDef[4] = { 64.0f, 96.0f, 128.0f, 224.0f };
@@ -1676,7 +1675,7 @@ static void pc_game_mode_plate(int Cursor, int CursorMax, float FadeRate, int Fl
         }
         else
         {
-            float x = 60.0f;
+            float x = 114.0f;   /* its middle under the others' */
 
             for (j = 0; j < (int)(sizeof(pc_random_letters) / sizeof(pc_random_letters[0])); j++)
             {
@@ -2283,7 +2282,7 @@ int Adv_BioCvTitle()
         }
  
 #ifdef TARGET_PC
-        /* PC: RANDOM GAME after NEW GAME */
+        /* PC: RANDOM after NEW GAME */
         if (pcRandoMenuAvailable())
         {
             for (i = ap->CursorMax[0]; i > 2; i--)
@@ -2358,7 +2357,7 @@ int Adv_BioCvTitle()
         if (CheckAdvFade() == 0)
         { 
 #ifdef TARGET_PC
-            /* PC: started again by RANDOM GAME: NEW GAME is chosen at once */
+            /* PC: started again by RANDOM: NEW GAME is chosen at once */
             if (pcAutoNewGame(0))
             {
                 ap->DepthLevel = 1;
@@ -2949,7 +2948,7 @@ static void pc_opt_text(float x, float y, const char* s, unsigned int argb, int 
     }
 }
 
-/* RANDOM GAME (pc_rando_menu.c): a dark panel over the title picture, thin lines, the chosen row in
+/* RANDOM (pc_rando_menu.c): a dark panel over the title picture, thin lines, the chosen row in
  * a box with its value between arrows, and what it means below */
 #define PC_RM_LINE    0xFF9A917C
 #define PC_RM_RED     0xFFB01818
@@ -3090,7 +3089,7 @@ static void pc_rm_list(void)
             pc_rm_rect(84.0f, y - 3.0f, 88.0f, y + 20.0f, 0.64f, PC_RM_RED);
             pc_rm_frame(84.0f, y - 3.0f, 556.0f, y + 20.0f, 0.63f, PC_RM_LINE);
 
-            if (value[0] != 0)
+            if (pcRmArrows(i))
             {
                 pc_rm_arrow((slider >= 0.0f) ? 300.0f : 368.0f, y + 8.5f, -1, 0.64f, 0xFFE0D8C0);
                 pc_rm_arrow(544.0f, y + 8.5f, 1, 0.64f, 0xFFE0D8C0);
@@ -3206,7 +3205,7 @@ static int pc_random_page(int PortId, int Flag)
         char text[32];
 
         bhFontScaleSet(0.8f, 0.8f, 1.0f);
-        pc_opt_text(-1.0f, 180.0f, (state == RM_FAILED) ? "No random game was made" : "Making your random game", PC_OPT_LIT, 0);
+        pc_opt_text(-1.0f, 180.0f, (state == RM_FAILED) ? "That did not work" : "Making your game", PC_OPT_LIT, 0);
         bhFontScaleSet(0.55f, 0.55f, 1.0f);
         pc_opt_text(-1.0f, 220.0f, pcRmStatus(), PC_OPT_HALF, 0);
 

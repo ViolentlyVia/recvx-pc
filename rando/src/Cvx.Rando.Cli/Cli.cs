@@ -37,6 +37,7 @@ internal static partial class Cli
                 "dump-script" => DumpScript(options),
                 "generate" => Generate(options),
                 "play" => Play(options),
+                "characters" => ListCharacters(options),
                 "save-rooms" => ListSaveRooms(options),
                 "room-memory" => RoomMemory(options),
                 "dump-enemies" => DumpEnemies(options),
@@ -91,8 +92,8 @@ internal static partial class Cli
                        [--enemies] [--enemy-difficulty 0-3] [--enemy-ratios Zombie=4,Hunter=7,...]
                        [--enemy-placements] [--enemy-quantity 0-15] [--enemy-rooms 0-7] [--enemies-in-save-rooms]
                        [--music] [--music-games re2,sh1,...] [--title-call]
-                       [--npcs] [--npc-characters leon.re2,ada.re2,...]
-                       [--players] [--claire-look <id>] [--chris-look <id>]
+                       [--npcs] [--npc-characters leon.re2,ada.re2,...] [--npc-exclude Steve,...]
+                       [--players] [--claire-look <id>|original] [--chris-look <id>|original] [--player-characters <id>,...]
                        [--biorand <dir>]
                        [--share <code>] [--out <dir> [--check]] [--spoiler]
                                                  randomize (--doors: random doors, played by Claire, or
@@ -105,7 +106,7 @@ internal static partial class Cli
                                                  graph.dgml) for recvx-pc's mod=; --check then plays it
                                                  through and reads the folder back (exit code 3 when wrong)
               play --game <dir> [--data <dir>] [generate's settings]
-                                                 what the game's RANDOM GAME menu runs: a new seed in
+                                                 what the game's RANDOM menu runs: a new seed in
                                                  the game folder, made the active one when complete
               dump-script <RM_xxxx> [--from <hex>] [--to <hex>]
                                                  a room's script opcodes with their file offsets
@@ -552,6 +553,8 @@ internal static partial class Cli
             RandomNpcs = options.Has("npcs"),
             MusicGames = options.Get("music-games") is { } mg ? ["recv", .. mg.Split(',', StringSplitOptions.RemoveEmptyEntries)] : ["recv"],
             NpcCharacters = options.Get("npc-characters") is { } nc ? nc.Split(',', StringSplitOptions.RemoveEmptyEntries) : [],
+            NpcExcluded = options.Get("npc-exclude") is { } nx ? nx.Split(',', StringSplitOptions.RemoveEmptyEntries) : [],
+            PlayerCharacters = options.Get("player-characters") is { } pc ? pc.Split(',', StringSplitOptions.RemoveEmptyEntries) : [],
             RandomPlayers = options.Has("players"),
             ClaireLook = options.Get("claire-look") ?? "",
             ChrisLook = options.Get("chris-look") ?? "",

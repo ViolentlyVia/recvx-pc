@@ -158,7 +158,8 @@ Optional, next to `recvx.exe`, one `key=value` per line (the settings app writes
 | `skip_intro=` | `1` starts at the title screen, without the warning screens, Capcom logo and opening movie (default `0`) |
 | `skip_doors=` | `1` lets OK / Attack (Cross or Square) skip the door animations (default `0`) |
 | `mod=` | folder whose files replace the data folder's files of the same name (relative to the exe; see [Randomizer](#randomizer)) |
-| `random_game=` | written by the title menu's RANDOM GAME page: the settings last used |
+| `random_game=` | written by the title menu's RANDOM page: the settings last used |
+| `random_cast=` | the same, for its characters |
 | `biorand=` | BioRand's folder, for that page (see [Randomizer](#randomizer)) |
 | `saves_normal=` | written by the randomizer: your own `saves=` while a randomized game is active (`*` = none) |
 | `window_pos=`, `window_max=` | written by the game: where the window was left, and if it was maximized |
@@ -178,13 +179,15 @@ match, so `scale=3` at 16:9 renders at 2560x1440.
 ## Randomizer
 
 **In the game**: with `cvx-rando-cli` (`.exe` on Windows) next to `recvx` and an extracted data
-folder, the title menu has **RANDOM GAME**: pick a preset or set the items, enemies, doors, music
+folder, the title menu has **RANDOM**: pick a preset or set the items, enemies, doors, music
 and characters, and start. **Items**, **Starting items** and **Enemies** open pages of their own with
 BioRand's sliders: the mix of new items and the ammo in a pickup, the weapons that can turn up, the
-kinds of starting weapons, and how often each enemy comes. The game makes a new seed (well under a minute, about 800 MB), starts
+kinds of starting weapons, and how often each enemy comes. **Characters** has a list of who can turn
+up (this game's cast and BioRand's characters, by game, each on or off) and who Claire and Chris look
+and sound like: themselves, a random one of that list, or somebody chosen. The game makes a new seed (well under a minute, about 800 MB), starts
 again by itself and goes straight into the new game. The page also switches between the normal game
 and the last random one; each keeps its own saves. `biorand=` in `recvx.ini` names BioRand's folder
-(for its title picture and music) when it is not a `biorand` folder next to or above the game.
+(for its title picture, music and characters) when it is not a `biorand` folder next to or above the game.
 On Linux, `rando/tools/publish.sh` builds the program and puts it there.
 
 Start `cvx-rando.exe` next to `recvx.exe` (or "Randomizer..." in `recvx-config.exe`). Its window

@@ -64,4 +64,36 @@ public class NpcTests
             }
         }
     }
+
+    [Fact]
+    public void PlayersBecomeSomebodyOfTheList()
+    {
+        var library = new Cvx.Rando.Npcs.CharacterLibrary
+        {
+            Directory = "",
+            Characters = new[] { "claire.recv", "hunk.re2", "jill.re3", "leon.re2" }.Select(id => new Cvx.Rando.Npcs.LibraryCharacter(id, "", null)).ToList(),
+        };
+        for (var seed = 0; seed < 50; seed++)
+        {
+            var settings = new Cvx.Rando.RandoSettings { Seed = seed, RandomPlayers = true, PlayerCharacters = ["claire.recv", "jill.re3"] };
+            var looks = Cvx.Rando.Generator.PlayerLooks(settings, library);
+            Assert.Equal("jill.re3", looks["Claire"]);      // never herself
+            Assert.Equal("claire.recv", looks["Chris"]);    // nobody twice while others are left
+
+            looks = Cvx.Rando.Generator.PlayerLooks(settings with { ClaireLook = Cvx.Rando.RandoSettings.OriginalLook, PlayerCharacters = ["leon.re2"] }, library);
+            Assert.False(looks.ContainsKey("Claire"));
+            Assert.Equal("leon.re2", looks["Chris"]);
+        }
+    }
+
+    [GameDataFact]
+    public void ExcludedCharactersGiveNobodyTheirLook()
+    {
+        using var rooms = RoomArchive.Open(TestData.Open());
+        var result = Cvx.Rando.Generator.Generate(new Cvx.Rando.RandoSettings { Seed = 5, RandomNpcs = true, NpcExcluded = ["steve", "Alfred", "Alexia"] },
+            Cvx.Rando.Data.RandoData.Load(), rooms);
+        var looks = result.Npcs!.Looks;
+        Assert.All(looks.Values, l => Assert.Contains(l, new[] { "Wesker", "Rodrigo" }));
+        Assert.All(looks, x => Assert.NotEqual(x.Key, x.Value));
+    }
 }

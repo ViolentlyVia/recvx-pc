@@ -157,7 +157,7 @@ public static class Generator
             progress?.Report(settings.RandomNpcs ? "Shuffling the NPCs..." : "Changing Claire and Chris...");
         var npcs = settings.RandomNpcs || settings.RandomPlayers
             ? new NpcRandomizer(data, archive, Rng.For(settings.Seed, "npcs"), characters, settings.NpcCharacters,
-                settings.RandomPlayers ? PlayerLooks(settings, characters) : null, shuffle: settings.RandomNpcs).Apply(patcher)
+                settings.RandomPlayers ? PlayerLooks(settings, characters) : null, shuffle: settings.RandomNpcs, settings.NpcExcluded).Apply(patcher)
             : null;
 
         List<MusicSwap> music = [];
@@ -221,12 +221,23 @@ public static class Generator
         var rng = Rng.For(settings.Seed, "players");
         foreach (var (name, chosen) in new[] { ("Claire", settings.ClaireLook), ("Chris", settings.ChrisLook) })
         {
+            if (chosen == RandoSettings.OriginalLook)
+                continue;
             if (!string.IsNullOrWhiteSpace(chosen))
             {
                 result[name] = chosen.Trim().ToLowerInvariant();
                 continue;
             }
             var pool = library.Characters.Select(c => c.Id).Where(id => !result.ContainsValue(id)).ToList();
+            if (settings.PlayerCharacters.Length != 0)
+            {
+                // of the player's list: not themselves, and Claire's again only when nobody else is left
+                var listed = library.Characters.Select(c => c.Id)
+                    .Where(id => id != $"{name.ToLowerInvariant()}.recv" && settings.PlayerCharacters.Contains(id, StringComparer.OrdinalIgnoreCase)).ToList();
+                pool = listed.Any(pool.Contains) ? listed.Where(pool.Contains).ToList() : listed;
+                if (pool.Count == 0)
+                    continue;
+            }
             result[name] = pool[rng.Next(pool.Count)];
         }
         return result;

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds cvx-rando-cli for Linux as one self-contained file (nothing else to install) and puts it,
-# with the licence notices, next to recvx: the game then has RANDOM GAME in its title menu.
+# with the licence notices, next to recvx: the game then has RANDOM in its title menu.
 #
 #     rando/tools/publish.sh [folder with recvx]
 #

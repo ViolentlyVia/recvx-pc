@@ -1,4 +1,4 @@
-/* PC port: RANDOM GAME on the title screen. The page (rows, values, texts) and what it does; adv.c
+/* PC port: RANDOM on the title screen. The page (rows, values, texts) and what it does; adv.c
  * draws it and passes the buttons on.
  *
  * The randomizer is its own program, cvx-rando-cli next to recvx (rando/src/Cvx.Rando.Cli). "play"
@@ -37,7 +37,7 @@ enum {
     V_ITEMS, V_AMMO, V_HEALTH, V_INK, V_POWDER, V_AMOUNT,
     V_START, V_WEAPON1, V_WEAPON2, V_PACK,
     V_ENEMIES, V_DIFFICULTY, V_NUMBER, V_ROOMS, V_SAVEROOMS,
-    V_DOORS, V_MUSIC, V_NPCS,
+    V_DOORS, V_MUSIC, V_NPCS, V_CLAIRE, V_CHRIS,
     V_KIND, V_ALLOW = V_KIND + KINDS, V_COUNT = V_ALLOW + WEAPONS
 };
 
@@ -48,6 +48,7 @@ static const char* const mode_enemies[] = { "Original", "Random", "Random places
 static const char* const mode_doors[] = { "Original", "Short run", "Full run" };
 static const char* const mode_weapon[] = { "None", "Any kind", "Sidearm", "Primary", "Powerful" };
 static const char* const mode_hard[] = { "Easy", "Normal", "Hard", "Very hard" };
+static const char* const mode_look[] = { "Original", "Random", "Chosen" };
 static const char* const mode_yes[] = { "No", "Yes" };
 static const char* const mode_on[] = { "Off", "On" };
 
@@ -58,6 +59,7 @@ static const struct { const char* key; int max; int normal; const char* const* n
     { "start", 1, 0, mode_random }, { "weapon1", 4, 2, mode_weapon }, { "weapon2", 4, 1, mode_weapon }, { "pack", 1, 0, mode_yes },
     { "enemies", 2, 0, mode_enemies }, { "hard", 3, 1, NULL }, { "number", 15, 2, NULL }, { "rooms", 7, 5, NULL }, { "saverooms", 1, 0, mode_yes },
     { "doors", 2, 0, mode_doors }, { "music", 1, 0, mode_shuffled }, { "npcs", 1, 0, mode_shuffled },
+    { "claire", 2, 0, mode_look }, { "chris", 2, 0, mode_look },
     /* the enemies: enemies.json's kinds, in its order; the untested ones start at none */
     { "zombie", 7, 4, NULL }, { "bat", 7, 4, NULL }, { "dog", 7, 4, NULL }, { "widow", 7, 4, NULL }, { "bander", 7, 4, NULL },
     { "hunter", 7, 4, NULL }, { "sweeper", 7, 4, NULL }, { "moth", 7, 0, NULL }, { "spotter", 7, 0, NULL },
@@ -87,24 +89,42 @@ static const struct { const char* name; const char* help; int items, start, enem
 };
 #define PRESETS ((int)(sizeof(presets) / sizeof(presets[0])))
 
-enum { P_MAIN, P_ITEMS, P_WEAPONS, P_START, P_ENEMIES, P_COUNT };
+/* who can turn up: the game's own five first (a look of their own model), then BioRand's characters as the
+ * randomizer lists them ("characters"), which has the games in order */
+#define OWN_CAST 5
+#define CAST_MAX 200
+#define GAMES_MAX 40
+
+static struct { char id[32], name[24]; int game; int on; int listed; } cast[CAST_MAX] = {
+    { "steve.recv", "Steve", 0, 1, 0 }, { "alfred.recv", "Alfred", 0, 1, 0 }, { "alexia.recv", "Alexia", 0, 1, 0 },
+    { "wesker.recv", "Wesker", 0, 1, 0 }, { "rodrigo.recv", "Rodrigo", 0, 1, 0 },
+};
+static char games[GAMES_MAX][32] = { "Code: Veronica" };
+static int cast_count = OWN_CAST, game_count = 1;
+static int look[2] = { -1, -1 };   /* who Claire and Chris were chosen to be, in cast */
+static int open_game, picking;     /* the game whose people are shown; who the list of everyone is for */
+
+enum { P_MAIN, P_ITEMS, P_WEAPONS, P_START, P_ENEMIES, P_CAST, P_GAMES, P_PEOPLE, P_PICK, P_COUNT };
 
 static const struct { const char* title; int parent; } pages[P_COUNT] = {
-    { "RANDOM GAME", -1 }, { "ITEMS", P_MAIN }, { "WEAPONS", P_ITEMS }, { "STARTING ITEMS", P_MAIN }, { "ENEMIES", P_MAIN },
+    { "RANDOM", -1 }, { "ITEMS", P_MAIN }, { "WEAPONS", P_ITEMS }, { "STARTING ITEMS", P_MAIN }, { "ENEMIES", P_MAIN },
+    { "CHARACTERS", P_MAIN }, { "WHO CAN TURN UP", P_CAST }, { "", P_GAMES }, { "", P_CAST },
 };
 
-enum { R_PRESET, R_VALUE, R_PAGE, R_START, R_SWITCH, R_RESET, R_BACK };
+enum { R_PRESET, R_VALUE, R_PAGE, R_START, R_SWITCH, R_RESET, R_BACK, R_EVERYONE, R_GAME, R_PERSON, R_PICK };
 
 /* the rows of every page, in order; value: a setting, page: where OK goes; gap: space above */
-static const struct { signed char page, type, value, to, gap; const char* label; const char* help; } rows[] = {
+typedef struct { signed char page, type, value, to, gap; const char* label; const char* help; int item; } ROW;
+
+static const ROW fixed_rows[] = {
     { P_MAIN, R_PRESET, -1, -1, 0, "Preset", NULL },
     { P_MAIN, R_VALUE, V_ITEMS, P_ITEMS, 1, "Items...", NULL },
     { P_MAIN, R_VALUE, V_START, P_START, 0, "Starting items...", NULL },
     { P_MAIN, R_VALUE, V_ENEMIES, P_ENEMIES, 0, "Enemies...", NULL },
     { P_MAIN, R_VALUE, V_DOORS, -1, 0, "Doors", NULL },
     { P_MAIN, R_VALUE, V_MUSIC, -1, 0, "Music", NULL },
-    { P_MAIN, R_VALUE, V_NPCS, -1, 0, "Characters", NULL },
-    { P_MAIN, R_START, -1, -1, 1, "Start random game", "Makes a new seed and starts a new game with it." },
+    { P_MAIN, R_VALUE, V_NPCS, P_CAST, 0, "Characters...", NULL },
+    { P_MAIN, R_START, -1, -1, 1, "Start", "Makes a new seed and starts a new game with it." },
     { P_MAIN, R_SWITCH, -1, -1, 0, NULL, NULL },
     { P_MAIN, R_BACK, -1, -1, 0, "Back", "Back to the title menu." },
 
@@ -116,7 +136,7 @@ static const struct { signed char page, type, value, to, gap; const char* label;
     { P_ITEMS, R_VALUE, V_AMOUNT, -1, 1, "Ammo in a pickup", "100% is the game's own amount." },
     { P_ITEMS, R_PAGE, -1, P_WEAPONS, 0, "Weapons...", "Which weapons can turn up." },
     { P_ITEMS, R_RESET, -1, -1, 1, "Reset", "Puts this page back to the usual values." },
-    { P_ITEMS, R_BACK, -1, -1, 0, "Back", "Back to the random game page." },
+    { P_ITEMS, R_BACK, -1, -1, 0, "Back", "Back to the first page." },
 
     { P_WEAPONS, R_VALUE, V_ALLOW + 0, -1, 0, NULL, NULL }, { P_WEAPONS, R_VALUE, V_ALLOW + 1, -1, 0, NULL, NULL },
     { P_WEAPONS, R_VALUE, V_ALLOW + 2, -1, 0, NULL, NULL }, { P_WEAPONS, R_VALUE, V_ALLOW + 3, -1, 0, NULL, NULL },
@@ -133,7 +153,7 @@ static const struct { signed char page, type, value, to, gap; const char* label;
     { P_START, R_VALUE, V_WEAPON2, -1, 0, "Second weapon", NULL },
     { P_START, R_VALUE, V_PACK, -1, 1, "Side pack", "Start with the bigger inventory." },
     { P_START, R_RESET, -1, -1, 1, "Reset", "Puts this page back to the usual values." },
-    { P_START, R_BACK, -1, -1, 0, "Back", "Back to the random game page." },
+    { P_START, R_BACK, -1, -1, 0, "Back", "Back to the first page." },
 
     { P_ENEMIES, R_VALUE, V_ENEMIES, -1, 0, "Enemies", NULL },
     { P_ENEMIES, R_VALUE, V_DIFFICULTY, -1, 0, "Difficulty", "How many of the hard ones can share a room." },
@@ -147,9 +167,22 @@ static const struct { signed char page, type, value, to, gap; const char* label;
     { P_ENEMIES, R_VALUE, V_KIND + 8, -1, 0, NULL, NULL }, { P_ENEMIES, R_VALUE, V_KIND + 9, -1, 0, NULL, NULL },
     { P_ENEMIES, R_VALUE, V_KIND + 10, -1, 0, NULL, NULL }, { P_ENEMIES, R_VALUE, V_KIND + 11, -1, 0, NULL, NULL },
     { P_ENEMIES, R_RESET, -1, -1, 1, "Reset", "Puts this page back to the usual values." },
-    { P_ENEMIES, R_BACK, -1, -1, 0, "Back", "Back to the random game page." },
+    { P_ENEMIES, R_BACK, -1, -1, 0, "Back", "Back to the first page." },
+
+    { P_CAST, R_VALUE, V_NPCS, -1, 0, "Characters", NULL },
+    { P_CAST, R_VALUE, V_CLAIRE, P_PICK, 1, "Claire...", NULL },
+    { P_CAST, R_VALUE, V_CHRIS, P_PICK, 0, "Chris...", NULL },
+    { P_CAST, R_PAGE, -1, P_GAMES, 1, "Who can turn up...", NULL },
+    { P_CAST, R_RESET, -1, -1, 1, "Reset", "Claire and Chris as they were, and only this game's cast." },
+    { P_CAST, R_BACK, -1, -1, 0, "Back", "Back to the first page." },
+
+    { P_GAMES, R_EVERYONE, -1, -1, 0, "Everyone", NULL },
 };
-#define ROWS ((int)(sizeof(rows) / sizeof(rows[0])))
+#define FIXED_ROWS ((int)(sizeof(fixed_rows) / sizeof(fixed_rows[0])))
+
+/* the fixed rows, then those of the people there are (make_rows) */
+static ROW rows[sizeof(fixed_rows) / sizeof(fixed_rows[0]) + GAMES_MAX + CAST_MAX * 2 + 4];
+static int row_count;
 
 static int chosen[V_COUNT];
 static int own[V_COUNT], has_own;  /* the player's own mix, kept while they look at the presets */
@@ -172,7 +205,7 @@ static void in_exe_dir(char* out, int size, const char* name)
     snprintf(out, size, "%s/%s", dir, name);
 }
 
-/* the title menu has RANDOM GAME: the randomizer is there, and the game's files are extracted
+/* the title menu has RANDOM: the randomizer is there, and the game's files are extracted
  * (a disc image has no mod folders) */
 int pcRandoMenuAvailable(void)
 {
@@ -255,6 +288,8 @@ static void take_preset(int p, int* out)
 }
 
 /* the preset the settings are, or -1 */
+static void save_cast(void);
+
 static int current_preset(void)
 {
     int p, v[V_COUNT];
@@ -339,6 +374,270 @@ static void save_settings(void)
     }
 
     pcIniSet("random_game", text);
+    save_cast();
+}
+
+static int people_on(int game, int* all)
+{
+    int i, on = 0;
+
+    for (i = *all = 0; i < cast_count; i++)
+    {
+        if ((game < 0) || (cast[i].game == game))
+        {
+            on += cast[i].on;
+            ++*all;
+        }
+    }
+
+    return on;
+}
+
+static void turn_people(int game, int on)
+{
+    int i;
+
+    for (i = 0; i < cast_count; i++)
+    {
+        if ((game < 0) || (cast[i].game == game))
+        {
+            cast[i].on = on;
+        }
+    }
+}
+
+static int find_person(const char* id)
+{
+    int i;
+
+    for (i = 0; i < cast_count; i++)
+    {
+        if (strcmp(cast[i].id, id) == 0)
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+static void add_row(int p, int type, int gap, int item, const char* label, const char* help)
+{
+    ROW* r = &rows[row_count++];
+
+    r->page = (signed char)p;
+    r->type = (signed char)type;
+    r->value = r->to = -1;
+    r->gap = (signed char)gap;
+    r->item = item;
+    r->label = label;
+    r->help = help;
+}
+
+static void make_rows(void)
+{
+    int i;
+
+    memcpy(rows, fixed_rows, sizeof(fixed_rows));
+    row_count = FIXED_ROWS;
+
+    for (i = 0; i < game_count; i++)
+    {
+        add_row(P_GAMES, R_GAME, i == 0, i, games[i], NULL);
+    }
+
+    add_row(P_GAMES, R_BACK, 1, 0, "Back", "Back to the characters.");
+
+    for (i = 0; i < cast_count; i++)
+    {
+        add_row(P_PEOPLE, R_PERSON, 0, i, cast[i].name, "Whether they can turn up.");
+    }
+
+    add_row(P_PEOPLE, R_BACK, 1, 0, "Back", "Back to the games.");
+
+    for (i = 0; i < cast_count; i++)
+    {
+        if (cast[i].listed)
+        {
+            add_row(P_PICK, R_PICK, 0, i, cast[i].name, NULL);
+        }
+    }
+}
+
+/* asks the randomizer who there is in BioRand's folder, once (a tenth of a second) */
+static void list_people(void)
+{
+    static int done;
+    static char tool[1100], dir[1024], out[1100], biorand[1024];
+    const char* argv[8];
+    char line[256];
+    int n = 0, wait;
+    FILE* f;
+
+    if (done)
+    {
+        return;
+    }
+
+    done = 1;
+    pcPlatformExeDir(dir, sizeof(dir));
+    in_exe_dir(tool, sizeof(tool), TOOL_NAME);
+    in_exe_dir(out, sizeof(out), "random_cast.txt");
+    argv[n++] = tool;
+    argv[n++] = "characters";
+    argv[n++] = "--game";
+    argv[n++] = dir;
+
+    if (pcIniGet("biorand", biorand, sizeof(biorand)) && (biorand[0] != 0))
+    {
+        argv[n++] = "--biorand";
+        argv[n++] = biorand;
+    }
+
+    argv[n] = NULL;
+
+    if (pcOsRun(argv, out))
+    {
+        for (wait = 0; (n = pcOsRunResult()) < 0; wait++)
+        {
+            if (wait == 400)
+            {
+                pcOsRunStop();   /* 4 s: without them */
+            }
+
+            SDL_Delay(10);
+        }
+
+        if ((n == 0) && ((f = fopen(out, "r")) != NULL))
+        {
+            while ((fgets(line, sizeof(line), f) != NULL) && (cast_count < CAST_MAX))
+            {
+                char* id = strtok(line, "\t\r\n");
+                char* name = strtok(NULL, "\t\r\n");
+                char* game = strtok(NULL, "\t\r\n");
+                int i, g;
+
+                if ((game == NULL) || (strlen(id) >= sizeof(cast[0].id)))
+                {
+                    continue;
+                }
+
+                if ((i = find_person(id)) >= 0)
+                {
+                    cast[i].listed = 1;
+                    continue;
+                }
+
+                for (g = 0; (g < game_count) && (strcmp(games[g], game) != 0); g++)
+                {
+                }
+
+                if (g == GAMES_MAX)
+                {
+                    continue;
+                }
+
+                if (g == game_count)
+                {
+                    snprintf(games[game_count++], sizeof(games[0]), "%s", game);
+                }
+
+                snprintf(cast[cast_count].id, sizeof(cast[0].id), "%s", id);
+                snprintf(cast[cast_count].name, sizeof(cast[0].name), "%s", name);
+                cast[cast_count].game = g;
+                cast[cast_count++].listed = 1;
+            }
+
+            fclose(f);
+        }
+
+        remove(out);
+    }
+
+    pcLog("random game: %d characters from %d games", cast_count, game_count);
+}
+
+/* random_cast=[all] +<id> -<id> ... claire:<id> chris:<id>, + and - being changes to the usual (or everyone).
+ * Kept out of the presets: those say whether people change, not into whom */
+static void load_cast(void)
+{
+    char text[1200];
+    char* p;
+    int i;
+
+    look[0] = look[1] = -1;
+
+    for (i = 0; i < cast_count; i++)
+    {
+        cast[i].on = (i < OWN_CAST);
+    }
+
+    if (pcIniGet("random_cast", text, sizeof(text)))
+    {
+        for (p = strtok(text, " "); p != NULL; p = strtok(NULL, " "))
+        {
+            if (strcmp(p, "all") == 0)
+            {
+                turn_people(-1, 1);
+            }
+            else if (((p[0] == '+') || (p[0] == '-')) && ((i = find_person(p + 1)) >= 0))
+            {
+                cast[i].on = (p[0] == '+');
+            }
+            else if (strncmp(p, "claire:", 7) == 0)
+            {
+                look[0] = find_person(p + 7);
+            }
+            else if (strncmp(p, "chris:", 6) == 0)
+            {
+                look[1] = find_person(p + 6);
+            }
+        }
+    }
+
+    for (i = 0; i < 2; i++)
+    {
+        if ((look[i] >= 0) && !cast[look[i]].listed)
+        {
+            look[i] = -1;
+        }
+
+        if ((chosen[V_CLAIRE + i] == 2) && (look[i] < 0))
+        {
+            chosen[V_CLAIRE + i] = 0;
+        }
+    }
+}
+
+static void save_cast(void)
+{
+    char text[1200];
+    int i, n, all, on = people_on(-1, &all), most_on = on > all / 2;
+
+    if (cast_count == OWN_CAST)
+    {
+        return;   /* BioRand's folder is not there now: its people are kept as they were */
+    }
+
+    n = snprintf(text, sizeof(text), "%s", most_on ? "all" : "own");
+
+    for (i = 0; (i < cast_count) && (n < (int)sizeof(text) - 120); i++)
+    {
+        if (cast[i].on != (most_on || (i < OWN_CAST)))
+        {
+            n += snprintf(text + n, sizeof(text) - n, " %c%s", cast[i].on ? '+' : '-', cast[i].id);
+        }
+    }
+
+    for (i = 0; i < 2; i++)
+    {
+        if (look[i] >= 0)
+        {
+            n += snprintf(text + n, sizeof(text) - n, " %s:%s", (i == 0) ? "claire" : "chris", cast[look[i]].id);
+        }
+    }
+
+    pcIniSet("random_cast", text);
 }
 
 static int has_random_saves(void)
@@ -373,7 +672,7 @@ static void fail(const char* text)
     state = RM_FAILED;
 }
 
-static const char* args[80];
+static const char* args[90];
 static int arg_count;
 
 static void arg(const char* a)
@@ -491,14 +790,76 @@ static void setting_args(void)
 
     if (chosen[V_NPCS])
     {
+        static char in[CAST_MAX * 32], not_in[128];
+
         arg("--npcs");
+
+        for (i = n = 0, in[0] = 0; i < cast_count; i++)
+        {
+            if ((i >= OWN_CAST) && cast[i].on)
+            {
+                n += snprintf(in + n, sizeof(in) - n, "%s%s", (n > 0) ? "," : "", cast[i].id);
+            }
+        }
+
+        for (i = n = 0, not_in[0] = 0; i < OWN_CAST; i++)
+        {
+            if (!cast[i].on)
+            {
+                n += snprintf(not_in + n, sizeof(not_in) - n, "%s%s", (n > 0) ? "," : "", cast[i].name);
+            }
+        }
+
+        if (in[0] != 0)
+        {
+            arg("--npc-characters");
+            arg(in);
+        }
+
+        if (not_in[0] != 0)
+        {
+            arg("--npc-exclude");
+            arg(not_in);
+        }
+    }
+
+    if (chosen[V_CLAIRE] || chosen[V_CHRIS])
+    {
+        static char pool[CAST_MAX * 32];
+
+        arg("--players");
+
+        for (i = 0; i < 2; i++)
+        {
+            int mode = chosen[V_CLAIRE + i];
+
+            if (mode != 1)
+            {
+                arg((i == 0) ? "--claire-look" : "--chris-look");
+                arg((mode == 0) ? "original" : cast[look[i]].id);
+            }
+        }
+
+        for (i = n = 0, pool[0] = 0; i < cast_count; i++)
+        {
+            if (cast[i].on && cast[i].listed)
+            {
+                n += snprintf(pool + n, sizeof(pool) - n, "%s%s", (n > 0) ? "," : "", cast[i].id);
+            }
+        }
+
+        if (pool[0] != 0)
+        {
+            arg("--player-characters");
+            arg(pool);
+        }
     }
 }
 
 static void start_tool(void)
 {
     static char tool[1100], dir[1024], out[1100], biorand[1024];
-    char line[1200];
+    char line[900];
     int i, n;
 
     pcPlatformExeDir(dir, sizeof(dir));
@@ -708,12 +1069,15 @@ void pcRmOpen(void)
 {
     int i;
 
+    list_people();
+    make_rows();
     load_settings();
+    load_cast();
     find_last_seed();
     state = RM_PAGE;
     page = P_MAIN;
 
-    for (i = ROWS - 1; i >= 0; i--)
+    for (i = row_count - 1; i >= 0; i--)
     {
         page_row[rows[i].page] = i;   /* each page's first */
     }
@@ -727,12 +1091,12 @@ int pcRmState(void)
 
 const char* pcRmTitle(void)
 {
-    return pages[page].title;
+    return (page == P_PEOPLE) ? games[open_game] : (page == P_PICK) ? ((picking == 0) ? "CLAIRE" : "CHRIS") : pages[page].title;
 }
 
 int pcRmRows(void)
 {
-    return ROWS;
+    return row_count;
 }
 
 int pcRmRow(void)
@@ -743,7 +1107,8 @@ int pcRmRow(void)
 /* whether the row is on the open page */
 int pcRmShown(int r)
 {
-    return (rows[r].page == page) && ((rows[r].type != R_SWITCH) || pcRandoActive() || (last_seed[0] != 0));
+    return (rows[r].page == page) && ((rows[r].type != R_PERSON) || (cast[rows[r].item].game == open_game)) &&
+           ((rows[r].type != R_PICK) || (strcmp(cast[rows[r].item].id, (picking == 0) ? "claire.recv" : "chris.recv") != 0)) && ((rows[r].type != R_SWITCH) || pcRandoActive() || (last_seed[0] != 0));
 }
 
 int pcRmGap(int r)
@@ -757,7 +1122,7 @@ const char* pcRmLabel(int r)
 
     if (rows[r].type == R_SWITCH)
     {
-        return pcRandoActive() ? "Return to normal game" : "Return to last random game";
+        return pcRandoActive() ? "Normal game" : "Continue last run";
     }
 
     return (rows[r].label != NULL) ? rows[r].label : (v >= V_ALLOW) ? weapons[v - V_ALLOW].name : kinds[v - V_KIND].name;
@@ -776,12 +1141,34 @@ const char* pcRmValue(int r)
         return (p < 0) ? "Custom" : presets[p].name;
     }
 
+    if ((rows[r].type == R_EVERYONE) || (rows[r].type == R_GAME))
+    {
+        n = people_on((rows[r].type == R_GAME) ? rows[r].item : -1, &sum);
+        snprintf(text, sizeof(text), "%d of %d", n, sum);
+        return (n == 0) ? "None" : (n == sum) ? "All" : text;
+    }
+
+    if (rows[r].type == R_PERSON)
+    {
+        return mode_on[cast[rows[r].item].on];
+    }
+
+    if (rows[r].type == R_PICK)
+    {
+        return games[cast[rows[r].item].game];
+    }
+
     if (v < 0)
     {
         return "";
     }
 
     n = chosen[v];
+
+    if (((v == V_CLAIRE) || (v == V_CHRIS)) && (n == 2))
+    {
+        return cast[look[v - V_CLAIRE]].name;
+    }
 
     if (v >= V_ALLOW)
     {
@@ -828,6 +1215,12 @@ const char* pcRmValue(int r)
     return text;
 }
 
+/* whether left and right change the row */
+int pcRmArrows(int r)
+{
+    return (rows[r].value >= 0) || (rows[r].type == R_PRESET) || (rows[r].type == R_EVERYONE) || (rows[r].type == R_GAME) || (rows[r].type == R_PERSON);
+}
+
 /* where the slider's knob is (0 to 1), or -1 for a row without one */
 float pcRmSlider(int r)
 {
@@ -869,6 +1262,11 @@ static int needs(int v, int* mode)
 int pcRmDimmed(int r)
 {
     int mode, v = rows[r].value, on = (v < 0) ? -1 : needs(v, &mode);
+
+    if ((rows[r].type == R_EVERYONE) || (rows[r].type == R_GAME) || (rows[r].type == R_PERSON) || (rows[r].to == P_GAMES))
+    {
+        return !chosen[V_NPCS] && (chosen[V_CLAIRE] != 1) && (chosen[V_CHRIS] != 1);
+    }
 
     return (on >= 0) && (chosen[on] < mode);
 }
@@ -926,7 +1324,7 @@ const char* pcRmHelp(void)
     static const char* const doors[] = { "Doors lead where they always did.", "Random doors through about half of the rooms, as Claire.",
                                          "Random doors through the whole game, as Claire." };
     static const char* const music[] = { "Every room keeps its music.", "The game's tracks swap with others of their kind." };
-    static const char* const npcs[] = { "Everyone looks and sounds as they should.", "Steve, Alfred and the others swap looks and voices." };
+    static const char* const npcs[] = { "Everyone looks and sounds as they should.", "Steve, Alfred and the others change looks and voices." };
     static const char* const weapon[] = { "No weapon here.", "Any kind of weapon, or none.", "A knife or a handgun.",
                                           "A shotgun, rifle, bow gun or machine gun.", "A magnum or a launcher." };
     int r = page_row[page], v = rows[r].value;
@@ -945,7 +1343,32 @@ const char* pcRmHelp(void)
 
     if (rows[r].type == R_SWITCH)
     {
-        return pcRandoActive() ? "Plays the original game again, with your own saves." : "Plays your last random game again, with its saves.";
+        return pcRandoActive() ? "Plays the original game again, with your own saves." : "Plays your last random game, with its saves.";
+    }
+
+    if (rows[r].type == R_PICK)
+    {
+        return (picking == 0) ? "Claire looks and sounds like them." : "Chris looks and sounds like them.";
+    }
+
+    if ((rows[r].type == R_EVERYONE) || (rows[r].type == R_GAME) || (rows[r].to == P_GAMES))
+    {
+        return (cast_count == OWN_CAST) ? "More people need BioRand's folder (biorand= in recvx.ini)." : (rows[r].to == P_GAMES)
+            ? "Whose looks and voices are given out, by game." : "Everyone here on or off.";
+    }
+
+    if (((v == V_CLAIRE) || (v == V_CHRIS)) && (chosen[v] == 2))
+    {
+        static char text[96];
+
+        snprintf(text, sizeof(text), "%s (%s), also while you play.", cast[look[v - V_CLAIRE]].name, games[cast[look[v - V_CLAIRE]].game]);
+        return text;
+    }
+
+    if ((v == V_CLAIRE) || (v == V_CHRIS))
+    {
+        return (cast_count == OWN_CAST) ? "Needs BioRand's folder (biorand= in recvx.ini)."
+             : (chosen[v] == 0) ? "Looks and sounds as usual. OK: choose somebody." : "One of those who can turn up.";
     }
 
     switch (v)
@@ -978,6 +1401,17 @@ const char* pcRmHint(void)
 {
     int r = page_row[page];
 
+    if ((rows[r].type == R_GAME) || (rows[r].to == P_PICK))
+    {
+        return (rows[r].type == R_GAME) ? "Left / Right: all or none      OK: one by one      Cancel: back"
+                                        : "Left / Right: change      OK: choose      Cancel: back";
+    }
+
+    if ((rows[r].type == R_EVERYONE) || (rows[r].type == R_PERSON))
+    {
+        return "Left / Right: change      Cancel: back";
+    }
+
     return (rows[r].to >= 0) ? ((rows[r].value >= 0) ? "Left / Right: change      OK: more settings      Cancel: back"
                                                      : "OK: open      Cancel: back")
          : ((rows[r].value >= 0) || (rows[r].type == R_PRESET)) ? "Left / Right: change      Cancel: back"
@@ -991,18 +1425,18 @@ const char* pcRmQuestion(int line)
     {
         if (line == 0)
         {
-            return pcRandoActive() ? "Return to the normal game?" : "Return to your last random game?";
+            return pcRandoActive() ? "Return to the normal game?" : "Continue your last run?";
         }
 
-        return pcRandoActive() ? "This random game is kept until you make another." : "Your normal saves are not touched.";
+        return pcRandoActive() ? "This run is kept until you start another." : "Your normal saves are not touched.";
     }
 
     if (line == 0)
     {
-        return "Start a new random game?";
+        return "Start a new run?";
     }
 
-    return has_random_saves() ? "This deletes the saves of your last random game."
+    return has_random_saves() ? "This deletes the saves of your last run."
                               : "Your normal saves are not touched.";
 }
 
@@ -1027,7 +1461,7 @@ float pcRmProgress(void)
 {
     static const struct { const char* text; float at, next, seconds; } steps[] = {
         { "Reading", 0.02f, 0.08f, 1.0f }, { "Making the door", 0.08f, 0.2f, 3.0f }, { "Placing", 0.2f, 0.35f, 3.0f },
-        { "Patching", 0.35f, 0.4f, 1.0f }, { "Choosing", 0.4f, 0.48f, 2.0f }, { "Shuffling", 0.48f, 0.5f, 1.0f },
+        { "Patching", 0.35f, 0.4f, 1.0f }, { "Choosing", 0.4f, 0.48f, 2.0f }, { "Shuffling", 0.48f, 0.5f, 1.0f }, { "Changing", 0.48f, 0.5f, 1.0f },
         { "Writing enemy", 0.8f, 0.9f, 2.0f }, { "Writing the title", 0.9f, 0.92f, 1.0f },
         { "Writing the NPC", 0.92f, 0.97f, 2.0f }, { "Writing", 0.5f, 0.8f, 6.0f }, { "Finishing", 0.98f, 1.0f, 1.0f },
         { "Seed", 1.0f, 1.0f, 1.0f },
@@ -1098,6 +1532,45 @@ static int change(int dir)
         return 1;
     }
 
+    if ((rows[r].type == R_EVERYONE) || (rows[r].type == R_GAME) || (rows[r].type == R_PERSON))
+    {
+        int all;
+
+        if (rows[r].type == R_PERSON)
+        {
+            cast[rows[r].item].on ^= 1;
+        }
+        else
+        {
+            n = (rows[r].type == R_GAME) ? rows[r].item : -1;
+            on = people_on(n, &all);
+            turn_people(n, on < all);
+        }
+
+        /* somebody has to be left: the game's own, or the one just turned off */
+        if (people_on(-1, &all) == 0)
+        {
+            if (rows[r].type == R_PERSON)
+            {
+                cast[rows[r].item].on = 1;
+                return 0;
+            }
+
+            for (n = 0; n < OWN_CAST; n++)
+            {
+                cast[n].on = 1;
+            }
+        }
+
+        if (pcRmDimmed(r))
+        {
+            chosen[V_NPCS] = 1;
+            keep_own();
+        }
+
+        return 1;
+    }
+
     before = chosen[v];
     n = before + dir;
 
@@ -1107,7 +1580,14 @@ static int change(int dir)
     }
     else
     {
-        n = (n + most(v) + 1) % (most(v) + 1);
+        int count = most(v) + 1;
+
+        if ((v == V_CLAIRE) || (v == V_CHRIS))
+        {
+            count = (cast_count == OWN_CAST) ? 1 : (look[v - V_CLAIRE] < 0) ? 2 : 3;
+        }
+
+        n = (n + count) % count;
     }
 
     chosen[v] = n;
@@ -1137,14 +1617,24 @@ static void reset_page(void)
 {
     int i;
 
-    for (i = 0; i < ROWS; i++)
+    for (i = 0; i < row_count; i++)
     {
         int v = rows[i].value;
 
-        if ((rows[i].page == page) && (v >= 0) && (v != V_ITEMS) && (v != V_START) && (v != V_ENEMIES))
+        if ((rows[i].page == page) && (v >= 0) && (v != V_ITEMS) && (v != V_START) && (v != V_ENEMIES) && (v != V_NPCS))
         {
             chosen[v] = normal(v);
         }
+    }
+
+    if (page == P_CAST)
+    {
+        for (i = 0; i < cast_count; i++)
+        {
+            cast[i].on = (i < OWN_CAST);
+        }
+
+        look[0] = look[1] = -1;
     }
 
     keep_own();
@@ -1178,7 +1668,7 @@ int pcRmInput(int button)
         {
             do
             {
-                r = (r + ((button == RM_UP) ? ROWS - 1 : 1)) % ROWS;
+                r = (r + ((button == RM_UP) ? row_count - 1 : 1)) % row_count;
             } while (!pcRmShown(r));
 
             page_row[page] = r;
@@ -1187,6 +1677,49 @@ int pcRmInput(int button)
 
         if (button == RM_OK)
         {
+            if (rows[r].type == R_GAME)
+            {
+                open_game = rows[r].item;
+                page = P_PEOPLE;
+
+                for (r = 0; !pcRmShown(r); r++)
+                {
+                }
+
+                page_row[page] = r;
+                return 3;
+            }
+
+            if (rows[r].type == R_PICK)
+            {
+                look[picking] = rows[r].item;
+                chosen[V_CLAIRE + picking] = 2;
+                keep_own();
+                page = P_CAST;
+                return 3;
+            }
+
+            if (rows[r].to == P_PICK)
+            {
+                if (cast_count == OWN_CAST)
+                {
+                    return -1;
+                }
+
+                picking = rows[r].value - V_CLAIRE;
+
+                for (page_row[P_PICK] = -1, r = 0; r < row_count; r++)
+                {
+                    if ((rows[r].type == R_PICK) && ((page_row[P_PICK] < 0) || (rows[r].item == look[picking])))
+                    {
+                        page_row[P_PICK] = r;
+                    }
+                }
+
+                page = P_PICK;
+                return 3;
+            }
+
             if (rows[r].to >= 0)
             {
                 page = rows[r].to;
@@ -1211,7 +1744,7 @@ int pcRmInput(int button)
             return ((pcRmSlider(r) < 0.0f) && change(1)) ? 2 : -1;
         }
 
-        if ((dir != 0) && ((rows[r].value >= 0) || (rows[r].type == R_PRESET)))
+        if ((dir != 0) && pcRmArrows(r))
         {
             return change(dir) ? 2 : -1;
         }

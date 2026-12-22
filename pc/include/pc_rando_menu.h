@@ -1,4 +1,4 @@
-/* PC port: RANDOM GAME on the title screen (pc_rando_menu.c, drawn by adv.c) */
+/* PC port: RANDOM on the title screen (pc_rando_menu.c, drawn by adv.c) */
 #pragma once
 
 enum { RM_CLOSED, RM_PAGE, RM_CONFIRM, RM_WORKING, RM_FAILED, RM_DONE };       /* pcRmState */
@@ -16,6 +16,7 @@ int pcRmShown(int r);
 int pcRmGap(int r);
 const char* pcRmLabel(int r);
 const char* pcRmValue(int r);
+int pcRmArrows(int r);
 int pcRmDimmed(int r);
 float pcRmSlider(int r);
 unsigned int pcRmColor(int r);

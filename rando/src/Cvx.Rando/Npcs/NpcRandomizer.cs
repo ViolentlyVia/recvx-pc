@@ -56,7 +56,7 @@ public sealed record NpcResult(IReadOnlyDictionary<string, string> Looks, IReadO
 /// character's clips; with <paramref name="shuffle"/> off the NPCs stay themselves.
 /// </summary>
 public sealed class NpcRandomizer(RandoData data, RoomArchive archive, Rng rng, CharacterLibrary? library = null, IReadOnlyList<string>? characters = null,
-    IReadOnlyDictionary<string, string>? players = null, bool shuffle = true)
+    IReadOnlyDictionary<string, string>? players = null, bool shuffle = true, IReadOnlyList<string>? excluded = null)
 {
     public NpcResult Apply(ItemPatcher rooms)
     {
@@ -91,8 +91,9 @@ public sealed class NpcRandomizer(RandoData data, RoomArchive archive, Rng rng, 
             .Distinct().Order(StringComparer.Ordinal).ToList();
 
         var names = npcs.Select(c => c.Name).ToList();
+        var given = names.Where(n => excluded?.Contains(n, StringComparer.OrdinalIgnoreCase) != true).ToList();
         var looks = !shuffle ? names.ToDictionary(n => n, n => n)
-            : plds.Count == 0 ? Derange(names) : Assign(names, [.. names, .. plds.Keys]);
+            : plds.Count == 0 && given.Count == names.Count ? Derange(names) : Assign(names, [.. given, .. plds.Keys]);
         // a player whose character could not be read stays themselves
         foreach (var (name, look) in playerLooks)
             looks[name] = forPlayers.ContainsKey(look) ? look : name;
@@ -254,8 +255,9 @@ public sealed class NpcRandomizer(RandoData data, RoomArchive archive, Rng rng, 
     }
 
     /// <summary>
-    /// Every character gets another look of the pool, no two the same: the pool in a random
-    /// order, each character taking the first look left that is not their own.
+    /// Every character gets another look of the pool, no two the same while there are enough: the
+    /// pool in a random order, each character taking the first of the least used that is not
+    /// their own. With no such look they stay themselves.
     /// </summary>
     private Dictionary<string, string> Assign(List<string> names, List<string> pool)
     {
@@ -263,8 +265,7 @@ public sealed class NpcRandomizer(RandoData data, RoomArchive archive, Rng rng, 
         var result = new Dictionary<string, string>();
         foreach (var name in names)
         {
-            var look = order.First(l => l != name && !result.ContainsValue(l));
-            result[name] = look;
+            result[name] = order.Where(l => l != name).OrderBy(l => result.Values.Count(v => v == l)).FirstOrDefault() ?? name;
         }
         return result;
     }
