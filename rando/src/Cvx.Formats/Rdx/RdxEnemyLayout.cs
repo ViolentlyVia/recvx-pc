@@ -105,13 +105,13 @@ public sealed class RdxEnemyLayout
         }
         var itemStart = roomTextures + enemyTextures + other;
         var items = file.Items;
-        var itemIds = new HashSet<int>();
+        var itemIds = new HashSet<(int, byte)>();
         var itemModels = new List<(int, bool)>();
         for (var i = 0; i < items.Length; i++, page++)
         {
             var textured = page < models.Length && ModelHasTextures(models[page].Span, 0);
             itemModels.Add((page, textured));
-            if (textured && itemIds.Add(items[i].ItemId))
+            if (textured && itemIds.Add((items[i].ItemId, items[i].ModelVersion)))
                 other++;
         }
         var itemTextures = roomTextures + enemyTextures + other - itemStart;

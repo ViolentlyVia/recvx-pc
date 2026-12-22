@@ -60,7 +60,7 @@ public sealed record GenerationResult
 /// <summary>Makes a randomized game from settings: decides everything, then patches the rooms.</summary>
 public static class Generator
 {
-    public const int RandoIniVersion = 1;
+    public const int RandoIniVersion = 2;
     public const int MaxDoorAttempts = 200;
 
     /// <summary>

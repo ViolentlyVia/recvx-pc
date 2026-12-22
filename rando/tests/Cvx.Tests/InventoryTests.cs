@@ -96,7 +96,7 @@ public class InventoryTests
         Assert.Contains("start_items_claire=8:1,9:15", ini);
         Assert.Contains("start_items_chris=8:1", ini);
         Assert.Contains("no_nosferatu_poison=1", ini);
-        Assert.Contains("version=1", ini);
+        Assert.Contains("version=2", ini);
     }
 
     [GameDataFact]

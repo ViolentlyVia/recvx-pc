@@ -252,6 +252,20 @@ void bhSetRoom()
     {
         if (owp->mlwP->texP != NULL)
         {
+#ifdef TARGET_PC
+            /* PC: pickups share a texture by id and model version. The game's all have version 0;
+             * the randomizer numbers pickups of one item that look different (RdxItemTextures.cs) */
+            sys->it_lp[owp->id] = NULL;
+
+            for (j = 0; j < i; j++)
+            {
+                if ((sys->itwp[j].mlwP->texP != NULL) && (sys->itwp[j].id == owp->id) && (sys->itwp[j].mdlver == owp->mdlver))
+                {
+                    sys->it_lp[owp->id] = sys->itwp[j].mlwP->texP;
+                    break;
+                }
+            }
+#endif
             if (sys->it_lp[owp->id] == NULL) 
             {
                 nbt--;

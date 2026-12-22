@@ -141,6 +141,39 @@ public class ItemTests
     }
 
     [GameDataFact]
+    public void EveryPickupKeepsItsTexture()
+    {
+        // also where a room has one item in two pickups that look different (rooms with version 1)
+        using var rooms = RoomArchive.Open(TestData.Open());
+        var result = Generator.Generate(new RandoSettings { Seed = 934993, RandomItems = true, ItemMode = ItemMode.Custom }, Data, rooms);
+        var shared = 0;
+        foreach (var (id, file) in result.ChangedRooms)
+        {
+            var original = rooms.ReadRoom(id);
+            if (!RdxEnemyLayout.Read(original).IsConsistent)
+                continue;
+            var before = RdxItemTextures.Shown(original);
+            var after = RdxItemTextures.Shown(file);
+            var (old, now) = (original.Textures.Groups, file.Textures.Groups);
+            for (var i = 0; i < before.Length; i++)
+            {
+                Assert.Equal(before[i] < 0, after[i] < 0);
+                if (before[i] < 0)
+                    continue;
+                // (an entry's end is padding up to the next one)
+                var a = old[before[i]].Span;
+                var b = now[after[i]].Span;
+                var length = Math.Min(a.Length, b.Length);
+                Assert.InRange(Math.Abs(a.Length - b.Length), 0, 64);
+                Assert.True(a[..length].SequenceEqual(b[..length]), $"{id} item {i}");
+            }
+            if (file.Items.ToArray().Any(i => i.ModelVersion != 0))
+                shared++;
+        }
+        Assert.InRange(shared, 1, result.ChangedRooms.Count);
+    }
+
+    [GameDataFact]
     public void TheCourtyardGateFollowsTheEmblem()
     {
         // the courtyard's gate version (RM_0031) loads once item flag 4 is set; the pickup holding

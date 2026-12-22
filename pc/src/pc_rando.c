@@ -29,7 +29,7 @@
 #include "pc_platform.h"
 #include "pc_rando.h"
 
-#define RANDO_VERSION 1
+#define RANDO_VERSION 2     /* 2: pickups of one item with textures of their own (room.c) */
 #define ITEM_COUNT 156
 #define START_SLOTS 8   /* pip[2] .. pip[9] */
 
