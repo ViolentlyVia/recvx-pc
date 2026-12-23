@@ -1,6 +1,6 @@
 # Biorand++
 
-## 1.2.0
+## 1.2.1
 - The version is the port's from here on (there is no 1.1).
 - CV:X: the game's own title menu has RANDOMIZER, with BioRand's settings: presets, items, starting
   items, enemies, doors, music, and which characters can turn up. It runs cvx-rando-cli.
