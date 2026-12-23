@@ -1,4 +1,4 @@
-/* PC port: RANDOM on the title screen. The page (rows, values, texts) and what it does; adv.c
+/* PC port: RANDOMIZER on the title screen. The page (rows, values, texts) and what it does; adv.c
  * draws it and passes the buttons on.
  *
  * The randomizer is its own program, cvx-rando-cli next to recvx (rando/src/Cvx.Rando.Cli). "play"
@@ -107,7 +107,7 @@ static int open_game, picking;     /* the game whose people are shown; who the l
 enum { P_MAIN, P_ITEMS, P_WEAPONS, P_START, P_ENEMIES, P_CAST, P_GAMES, P_PEOPLE, P_PICK, P_COUNT };
 
 static const struct { const char* title; int parent; } pages[P_COUNT] = {
-    { "RANDOM", -1 }, { "ITEMS", P_MAIN }, { "WEAPONS", P_ITEMS }, { "STARTING ITEMS", P_MAIN }, { "ENEMIES", P_MAIN },
+    { "RANDOMIZER", -1 }, { "ITEMS", P_MAIN }, { "WEAPONS", P_ITEMS }, { "STARTING ITEMS", P_MAIN }, { "ENEMIES", P_MAIN },
     { "CHARACTERS", P_MAIN }, { "WHO CAN TURN UP", P_CAST }, { "", P_GAMES }, { "", P_CAST },
 };
 
@@ -205,7 +205,7 @@ static void in_exe_dir(char* out, int size, const char* name)
     snprintf(out, size, "%s/%s", dir, name);
 }
 
-/* the title menu has RANDOM: the randomizer is there, and the game's files are extracted
+/* the title menu has RANDOMIZER: the randomizer is there, and the game's files are extracted
  * (a disc image has no mod folders) */
 int pcRandoMenuAvailable(void)
 {

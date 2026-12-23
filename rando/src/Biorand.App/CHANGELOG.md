@@ -2,7 +2,7 @@
 
 ## 1.2.0
 - The version is the port's from here on (there is no 1.1).
-- CV:X: the game's own title menu has RANDOM, with BioRand's settings: presets, items, starting
+- CV:X: the game's own title menu has RANDOMIZER, with BioRand's settings: presets, items, starting
   items, enemies, doors, music, and which characters can turn up. It runs cvx-rando-cli.
 - CV:X: some pickups had another item's texture (a green herb that looked like the Lugers).
 - cvx-rando-cli: `play`, `characters`, and options for the item mix, weapons, starting weapons

@@ -284,6 +284,71 @@ static GLuint load_dds(Replacement* r)
     return tex;
 }
 
+/* The game's font (512x512, 18 cells of 28x28 a row, from ' ' on) in a pack has letters of other
+ * widths than the original's: where each starts in its cell and how wide it is, for the menus' text
+ * (pc_opt_text in adv.c). */
+#define FONT_HASH 0xc6e14996288015cfULL
+
+float pcFontInkHd[94][2];
+int pcFontInkHdKnown;
+float pcFontInkHdDrop;   /* how much lower its capitals are */
+
+static void measure_font(const Replacement* r)
+{
+    unsigned char* px;
+    float cell = r->w * 28.0f / 512.0f;
+    int c, x, y;
+
+    if ((r->w < 512) || (r->h < 512) || ((px = malloc((size_t)r->w * r->h * 4)) == NULL))
+    {
+        return;
+    }
+
+    while (glGetError() != 0) {}
+
+    glBindTexture(GL_TEXTURE_2D, r->tex);
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+
+    if (glGetError() == 0)
+    {
+        for (c = 1; c < 95; c++)
+        {
+            int x0 = (int)((c % 18) * cell), y0 = (int)((c / 18) * (r->h * 28.0f / 512.0f));
+            int first = -1, last = -1, top = r->h, bottom = -1;
+
+            for (x = 0; x < (int)cell; x++)
+            {
+                for (y = 0; y < (int)(r->h * 28.0f / 512.0f); y++)
+                {
+                    const unsigned char* p = &px[(((size_t)(y0 + y) * r->w) + x0 + x) * 4];
+
+                    /* the letter, not its dark edge; alpha 128 is opaque */
+                    if ((p[1] * ((p[3] < 128) ? p[3] : 128)) > (110 * 128))
+                    {
+                        first = (first < 0) ? x : first;
+                        last = x;
+                        top = (y < top) ? y : top;
+                        bottom = (y > bottom) ? y : bottom;
+                    }
+                }
+            }
+
+            pcFontInkHd[c - 1][0] = (first < 0) ? 0.0f : (first * 28.0f / cell);
+            pcFontInkHd[c - 1][1] = (first < 0) ? 14.0f : ((last + 1 - first) * 28.0f / cell);
+
+            /* the original's H: rows 1 to 22 */
+            if ((c == 'H' - ' ') && (bottom >= 0))
+            {
+                pcFontInkHdDrop = ((top + bottom + 1) * 0.5f * 512.0f / r->h) - 11.5f;
+            }
+        }
+
+        pcFontInkHdKnown = 1;
+    }
+
+    free(px);
+}
+
 /* ------------------------------------------------------------------------------------------- */
 /* lookup */
 
@@ -355,6 +420,11 @@ GLuint gsReplaceLookup(u64 tex0, u64 texa)
 
         hits++;
         pcLog("hd textures: using %s (%dx%d)", r->file, r->w, r->h);
+
+        if (r->tex_hash == FONT_HASH)
+        {
+            measure_font(r);
+        }
     }
 
     return r->tex;

@@ -1,5 +1,5 @@
 <#
-Builds cvx-rando.exe (Biorand++) and cvx-rando-cli.exe (what the game's RANDOM menu runs), each as
+Builds cvx-rando.exe (Biorand++) and cvx-rando-cli.exe (what the game's RANDOMIZER menu runs), each as
 one self-contained file (players install nothing), and copies them, with
 the licence notices, next to recvx.exe in the port's build folder (build_pc), where make_share.py picks it
 up for the share zip.
@@ -28,7 +28,7 @@ dotnet publish (Join-Path $root "src\Biorand.App\Biorand.App.csproj") `
     -o $out
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
 
-# The randomizer behind the game's own RANDOM menu (pc/src/pc_rando_menu.c).
+# The randomizer behind the game's own RANDOMIZER menu (pc/src/pc_rando_menu.c).
 dotnet publish (Join-Path $root "src\Cvx.Rando.Cli\Cvx.Rando.Cli.csproj") `
     -c Release -r win-x64 --self-contained `
     -p:PublishSingleFile=true `

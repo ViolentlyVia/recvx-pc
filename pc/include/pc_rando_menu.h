@@ -1,4 +1,4 @@
-/* PC port: RANDOM on the title screen (pc_rando_menu.c, drawn by adv.c) */
+/* PC port: RANDOMIZER on the title screen (pc_rando_menu.c, drawn by adv.c) */
 #pragma once
 
 enum { RM_CLOSED, RM_PAGE, RM_CONFIRM, RM_WORKING, RM_FAILED, RM_DONE };       /* pcRmState */

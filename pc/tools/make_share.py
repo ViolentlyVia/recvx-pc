@@ -10,7 +10,7 @@ paths), saves, logs and input recordings.
 
 The randomizer (cvx-rando.exe, from rando/ in this repository; build it with
 rando/tools/publish.ps1) is included when it is given with --rando or found in build_pc/, with its
-licence notices (cvx-rando-notices.txt) and cvx-rando-cli.exe (what the title menu's RANDOM runs) from
+licence notices (cvx-rando-notices.txt) and cvx-rando-cli.exe (what the title menu's RANDOMIZER runs) from
 the same folder.
 """
 import argparse
@@ -61,7 +61,7 @@ last session. Include both when you report a problem.
 
 README_RANDO = """
 Randomizer
-  RANDOM in the game's title menu makes a randomized game: pick a preset or set the items,
+  RANDOMIZER in the game's title menu makes a randomized game: pick a preset or set the items,
   enemies, doors, music and characters, then Start. It runs cvx-rando-cli.exe, which has to stay
   next to recvx.exe.
   cvx-rando.exe (or "Randomizer..." in recvx-config.exe) shuffles items, enemies, doors and
@@ -106,7 +106,7 @@ def main():
             return 1
         cli = os.path.join(os.path.dirname(rando), RANDO_CLI)
         if not os.path.isfile(cli):
-            print("missing " + cli + " (tools/publish.ps1 writes it next to the exe; without it the title menu has no RANDOM)")
+            print("missing " + cli + " (tools/publish.ps1 writes it next to the exe; without it the title menu has no RANDOMIZER)")
             return 1
         shutil.copy2(cli, os.path.join(OUT, RANDO_CLI))
         shutil.copy2(rando, os.path.join(OUT, RANDO_EXE))

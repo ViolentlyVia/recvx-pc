@@ -1633,65 +1633,10 @@ void DisplayPressStartPlate(float FadeRate)
 #ifdef TARGET_PC
 #include "../../../../pc/include/pc_rando_menu.h"
 
-/* PC: RANDOM in the title menu, its command (0 load, 1 new, 2 option, 3 battle game) */
+/* PC: RANDOMIZER in the title menu, its command (0 load, 1 new, 2 option, 3 battle game) */
 #define PC_CMD_RANDOM 4
 
-/* "RANDOM" out of the letters of the menu's other words: x in the texture, width, the word's
- * row, and the space before it */
-static const struct { short u, w, v; float gap; } pc_random_letters[] = {
-    { 125, 22, 32, 0.0f },     /* R of PRESS */
-    { 70, 24, 64, 1.0f },      /* A of LOAD */
-    { 34, 24, 96, 0.5f },      /* N of NEW */
-    { 95, 23, 64, 2.5f },      /* D of LOAD */
-    { 46, 24, 64, 2.0f },      /* O of LOAD */
-    { 178, 29, 64, 1.5f },     /* M of GAME */
-};
-
-/* the title menu with RANDOM in it, looking as the original one below */
-static void pc_game_mode_plate(int Cursor, int CursorMax, float FadeRate, int Flag)
-{
-    static const float VDef[4] = { 64.0f, 96.0f, 128.0f, 224.0f };
-    ADV_WORK* ap = (ADV_WORK*)&AdvWork;
-    float y = (CursorMax > 4) ? 260.0f : 272.0f, step = (CursorMax > 4) ? 26.0f : 32.0f;
-    int i, j;
-
-    for (i = 0; i < CursorMax; i++, y += step)
-    {
-        unsigned int Alpha = (unsigned int)FadeRate, Color = 0x7F7F7F;
-
-        if (i == Cursor)
-        {
-            Alpha += (unsigned int)ap->FlushCount2;
-            Color = ap->FontBaseColor;
-        }
-
-        Color |= (Flag == 0) ? 0xFF000000 : (Alpha << 24);
-
-        if (ap->ModeCommandId[i] != PC_CMD_RANDOM)
-        {
-            SetQuadPos(64.0f, y, 513.0f, 33.0f, &Qtex[1]);
-            SetQuadUv2(0, VDef[(int)ap->ModeCommandId[i]], 513.0f, 33.0f, 1, &Qtex[1]);
-            AdvEasyDrawTextureS(1, Color, &Qtex[1], 0.5f, 1, FadeRate);
-        }
-        else
-        {
-            float x = 114.0f;   /* its middle under the others' */
-
-            for (j = 0; j < (int)(sizeof(pc_random_letters) / sizeof(pc_random_letters[0])); j++)
-            {
-                x += pc_random_letters[j].gap;
-                SetQuadPos(x, y, pc_random_letters[j].w + 1.0f, 33.0f, &Qtex[1]);
-                SetQuadUv2(pc_random_letters[j].u, pc_random_letters[j].v, pc_random_letters[j].w + 1.0f, 33.0f, 1, &Qtex[1]);
-                AdvEasyDrawTextureS(1, Color, &Qtex[1], 0.5f, 1, FadeRate);
-                x += pc_random_letters[j].w;
-            }
-        }
-    }
-
-    FlushPlate();
-
-    DisplayTitleBg();
-}
+static void pc_title_menu(int Cursor, int CursorMax, float FadeRate, int Flag);
 #endif
 
 // 95.58% matching
@@ -1706,11 +1651,9 @@ void DisplayGameModePlate(int Cursor, int CursorMax, float FadeRate, int Flag)
     float VDef[2][4] = { { 64.0f, 96.0f, 128.0f, 224.0f }, { 64.0f, 96.0f, 224.0f, 128.0f } }; 
 
 #ifdef TARGET_PC
-    if (pcRandoMenuAvailable())
-    {
-        pc_game_mode_plate(Cursor, CursorMax, FadeRate, Flag);
-        return;
-    }
+    /* PC: our own menu, in the style of the randomizer's pages */
+    pc_title_menu(Cursor, CursorMax, FadeRate, Flag);
+    return;
 #endif
 
     DivTbl[Cursor] = 1;
@@ -2282,7 +2225,7 @@ int Adv_BioCvTitle()
         }
  
 #ifdef TARGET_PC
-        /* PC: RANDOM after NEW GAME */
+        /* PC: RANDOMIZER after NEW GAME */
         if (pcRandoMenuAvailable())
         {
             for (i = ap->CursorMax[0]; i > 2; i--)
@@ -2297,11 +2240,11 @@ int Adv_BioCvTitle()
             {
                 ap->Cursor[0]++;
             }
-
-            /* its page is written with the game's font, loaded first as the options do */
-            ap->Mode = 22;
-            break;
         }
+
+        /* the menu is written with the game's font, loaded first as the options do */
+        ap->Mode = 22;
+        break;
 #endif
 
         ap->Mode = 1; 
@@ -2357,7 +2300,7 @@ int Adv_BioCvTitle()
         if (CheckAdvFade() == 0)
         { 
 #ifdef TARGET_PC
-            /* PC: started again by RANDOM: NEW GAME is chosen at once */
+            /* PC: started again by RANDOMIZER: NEW GAME is chosen at once */
             if (pcAutoNewGame(0))
             {
                 ap->DepthLevel = 1;
@@ -2899,24 +2842,46 @@ const char* pcOptHelp(int page, int row);
 #define PC_OPT_LIT    0xDFFFFFFF
 #define PC_OPT_HALF   0xBFD8D8D8
 
-/* plain ASCII in the game's font, glyph by glyph (the font's slash advances a full cell, which
- * leaves a wide gap after it: it advances like a narrow letter here); right: x is where the text
- * ends; x < 0: centred */
+/* where a letter starts in its cell of the font and how wide it is, from '!' on: the game's own
+ * widths (FontSz) are coarse, which spaces a word unevenly. A texture pack's letters are measured
+ * when they are loaded (gs_replace.c) */
+typedef float PC_INK[2];
+extern PC_INK pcFontInkHd[94];
+extern int pcFontInkHdKnown;
+extern float pcFontInkHdDrop;
+static PC_INK pc_font_ink_sd[94] = {
+    { 4, 4 }, { 2, 10 }, { 1, 26 }, { 3, 22 }, { 3, 23 }, { 3, 22 }, { 2, 5 }, { 4, 7 }, { 3, 7 }, { 2, 24 },
+    { 3, 15 }, { 2, 5 }, { 2, 16 }, { 2, 5 }, { 3, 22 }, { 3, 13 }, { 6, 7 }, { 3, 13 }, { 5, 11 }, { 3, 13 },
+    { 5, 11 }, { 4, 12 }, { 4, 12 }, { 3, 13 }, { 4, 12 }, { 4, 5 }, { 4, 5 }, { 11, 8 }, { 6, 16 }, { 1, 25 },
+    { 4, 12 }, { 2, 25 }, { 2, 19 }, { 2, 19 }, { 3, 17 }, { 2, 19 }, { 3, 17 }, { 4, 15 }, { 2, 19 }, { 3, 19 },
+    { 3, 9 }, { 2, 13 }, { 2, 21 }, { 2, 16 }, { 2, 23 }, { 3, 20 }, { 2, 19 }, { 2, 17 }, { 2, 19 }, { 2, 18 },
+    { 2, 15 }, { 2, 16 }, { 2, 19 }, { 2, 18 }, { 1, 26 }, { 2, 19 }, { 2, 19 }, { 2, 15 }, { 2, 10 }, { 8, 13 },
+    { 2, 10 }, { 11, 6 }, { 2, 16 }, { 0, 14 }, { 1, 13 }, { 2, 12 }, { 1, 9 }, { 1, 13 }, { 1, 12 }, { 3, 10 },
+    { 1, 15 }, { 1, 15 }, { 1, 7 }, { 2, 8 }, { 1, 15 }, { 1, 7 }, { 1, 21 }, { 1, 15 }, { 1, 13 }, { 2, 12 },
+    { 1, 12 }, { 2, 10 }, { 3, 9 }, { 1, 9 }, { 1, 15 }, { 1, 13 }, { 1, 18 }, { 1, 13 }, { 2, 13 }, { 1, 11 },
+    { 7, 14 }, { 5, 17 }, { 4, 20 }, { 4, 22 }
+};
+#define PC_FONT_INK   (pcFontInkHdKnown ? pcFontInkHd : pc_font_ink_sd)
+
+static float pc_text_space = 3.0f;   /* between two letters */
+
 static float pc_opt_advance(unsigned char c)
 {
     if ((c <= ' ') || (c > '~'))
     {
-        return 14.0f * FontScaleX;
+        return (8.0f + pc_text_space) * FontScaleX;
     }
 
-    return FontScaleX * ((c == '/') ? 16.0f : bhGetFontSize((unsigned short)(c - 0x20)));
+    return FontScaleX * (PC_FONT_INK[c - '!'][1] + pc_text_space);
 }
 
+/* plain ASCII in the game's font, letter by letter; right: x is where the text ends; x < 0:
+ * centred */
 static void pc_opt_text(float x, float y, const char* s, unsigned int argb, int right)
 {
     NJS_POINT2 pos;
     const char* p;
-    float w = 0;
+    float w = -pc_text_space * FontScaleX;
 
     for (p = s; *p != 0; p++)
     {
@@ -2932,23 +2897,23 @@ static void pc_opt_text(float x, float y, const char* s, unsigned int argb, int 
         x -= w;
     }
 
-    pos.x = x;
-    pos.y = y;
-
     for (p = s; *p != 0; p++)
     {
         unsigned char c = (unsigned char)*p;
 
         if ((c > ' ') && (c <= '~'))
         {
+            pos.x = x - (PC_FONT_INK[c - '!'][0] * FontScaleX);
+            pos.y = y - (pcFontInkHdDrop * FontScaleY);
+
             bhDispFontEx(&pos, c - 0x20, argb, -1.0f);
         }
 
-        pos.x += pc_opt_advance(c);
+        x += pc_opt_advance(c);
     }
 }
 
-/* RANDOM (pc_rando_menu.c): a dark panel over the title picture, thin lines, the chosen row in
+/* RANDOMIZER (pc_rando_menu.c): a dark panel over the title picture, thin lines, the chosen row in
  * a box with its value between arrows, and what it means below */
 #define PC_RM_LINE    0xFF9A917C
 #define PC_RM_RED     0xFFB01818
@@ -3126,6 +3091,74 @@ static void pc_rm_list(void)
         pc_rm_rect(564.0f, 103.0f, 566.0f, 103.0f + seen, 0.62f, 0xFF3A3630);
         pc_rm_rect(563.0f, y, 567.0f, y + (seen / all * seen), 0.63f, PC_RM_LINE);
     }
+}
+
+static unsigned int pc_fade(unsigned int argb, float rate)
+{
+    return (argb & 0xFFFFFF) | ((unsigned int)((argb >> 24) * rate) << 24);
+}
+
+#define PC_TM_LEFT    78.0f
+#define PC_TM_RIGHT   302.0f
+#define PC_TM_TOP     268.0f
+#define PC_TM_DIM     0x9FC0C0B8
+
+/* the title menu, where the original one is: a panel, and a box that slides to the chosen row */
+static void pc_title_menu(int Cursor, int CursorMax, float FadeRate, int Flag)
+{
+    static const char* const names[] = { "LOAD GAME", "NEW GAME", "OPTION", "BATTLE GAME", "RANDOMIZER" };
+    static float box = -1.0f;
+    ADV_WORK* ap = (ADV_WORK*)&AdvWork;
+    float scale_x = FontScaleX, scale_y = FontScaleY, scale_cr = FontScaleCR, space = pc_text_space;
+    float step = (CursorMax > 4) ? 23.0f : 28.0f;   /* above the copyright line */
+    float rate = (Flag == 0) ? 1.0f : (FadeRate / 255.0f), to = PC_TM_TOP + 6.0f + (step * Cursor);
+    float bottom = PC_TM_TOP + 11.0f + (step * CursorMax), middle = (PC_TM_LEFT + PC_TM_RIGHT) / 2.0f, w;
+    const char* p;
+    int i;
+
+    rate = (rate < 0.0f) ? 0.0f : (rate > 1.0f) ? 1.0f : rate;
+
+    if ((Flag != 0) || (box < 0.0f) || (fabsf(to - box) < 0.5f))
+    {
+        box = to;
+    }
+    else
+    {
+        box += (to - box) * 0.45f;
+    }
+
+    pc_rm_rect(PC_TM_LEFT, PC_TM_TOP, PC_TM_RIGHT, bottom, 0.6f, pc_fade(0xD8060505, rate));
+    pc_rm_frame(PC_TM_LEFT, PC_TM_TOP, PC_TM_RIGHT, bottom, 0.61f, pc_fade(PC_RM_LINE, rate));
+
+    pc_rm_rect(PC_TM_LEFT + 7.0f, box, PC_TM_RIGHT - 7.0f, box + step - 1.0f, 0.62f, pc_fade(0xA0501010, rate));
+    pc_rm_frame(PC_TM_LEFT + 7.0f, box, PC_TM_RIGHT - 7.0f, box + step - 1.0f, 0.63f, pc_fade(PC_RM_LINE, rate));
+    pc_rm_rect(PC_TM_LEFT + 7.0f, box, PC_TM_LEFT + 11.0f, box + step - 1.0f, 0.64f, pc_fade(PC_RM_RED, rate));
+
+    bhFontScaleSet(0.76f, 0.76f, 1.0f);
+    pc_text_space = 4.5f;
+
+    for (i = 0; i < CursorMax; i++)
+    {
+        const char* name = names[(int)ap->ModeCommandId[i]];
+
+        for (p = name, w = -pc_text_space * FontScaleX; *p != 0; p++)
+        {
+            w += pc_opt_advance((unsigned char)*p);
+        }
+
+        pc_opt_text(middle - (w / 2.0f), PC_TM_TOP + 6.0f + ((step - 18.5f) / 2.0f) + (step * i), name,
+                    pc_fade((i == Cursor) ? PC_OPT_LIT : PC_TM_DIM, rate), 0);
+    }
+
+    pc_text_space = space;
+    bhFontScaleSet(scale_x, scale_y, scale_cr);
+
+    /* the font set its own texture list */
+    AdvEasySetTextureList(0);
+
+    FlushPlate();
+
+    DisplayTitleBg();
 }
 
 /* returns 0 when the page was left */

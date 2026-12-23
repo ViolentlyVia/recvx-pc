@@ -106,7 +106,7 @@ internal static partial class Cli
                                                  graph.dgml) for recvx-pc's mod=; --check then plays it
                                                  through and reads the folder back (exit code 3 when wrong)
               play --game <dir> [--data <dir>] [generate's settings]
-                                                 what the game's RANDOM menu runs: a new seed in
+                                                 what the game's RANDOMIZER menu runs: a new seed in
                                                  the game folder, made the active one when complete
               dump-script <RM_xxxx> [--from <hex>] [--to <hex>]
                                                  a room's script opcodes with their file offsets

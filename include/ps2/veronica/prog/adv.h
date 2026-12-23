@@ -70,7 +70,7 @@ typedef struct ADV_WORK
     char CursorMax[3];                // offset 0xBF, size 0x3
     char CursorFlag[4][4];            // offset 0xC2, size 0x10
 #ifdef TARGET_PC
-    char ModeCommandId[5];            /* PC: and RANDOM GAME */
+    char ModeCommandId[5];            /* PC: and RANDOMIZER */
 #else
     char ModeCommandId[4];            // offset 0xD2, size 0x4
 #endif

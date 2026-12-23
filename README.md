@@ -158,7 +158,7 @@ Optional, next to `recvx.exe`, one `key=value` per line (the settings app writes
 | `skip_intro=` | `1` starts at the title screen, without the warning screens, Capcom logo and opening movie (default `0`) |
 | `skip_doors=` | `1` lets OK / Attack (Cross or Square) skip the door animations (default `0`) |
 | `mod=` | folder whose files replace the data folder's files of the same name (relative to the exe; see [Randomizer](#randomizer)) |
-| `random_game=` | written by the title menu's RANDOM page: the settings last used |
+| `random_game=` | written by the title menu's RANDOMIZER page: the settings last used |
 | `random_cast=` | the same, for its characters |
 | `biorand=` | BioRand's folder, for that page (see [Randomizer](#randomizer)) |
 | `saves_normal=` | written by the randomizer: your own `saves=` while a randomized game is active (`*` = none) |
@@ -179,7 +179,7 @@ match, so `scale=3` at 16:9 renders at 2560x1440.
 ## Randomizer
 
 **In the game**: with `cvx-rando-cli` (`.exe` on Windows) next to `recvx` and an extracted data
-folder, the title menu has **RANDOM**: pick a preset or set the items, enemies, doors, music
+folder, the title menu has **RANDOMIZER**: pick a preset or set the items, enemies, doors, music
 and characters, and start. **Items**, **Starting items** and **Enemies** open pages of their own with
 BioRand's sliders: the mix of new items and the ammo in a pickup, the weapons that can turn up, the
 kinds of starting weapons, and how often each enemy comes. **Characters** has a list of who can turn

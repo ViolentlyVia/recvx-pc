@@ -7,7 +7,7 @@ using Cvx.Rando.Setup;
 namespace Cvx.Rando.Cli;
 
 /// <summary>
-/// <c>play</c>: what the game's own RANDOM menu runs (pc_rando_menu.c). It makes a new seed,
+/// <c>play</c>: what the game's own RANDOMIZER menu runs (pc_rando_menu.c). It makes a new seed,
 /// and only when that is complete makes it the active one, as the app's Generate button does.
 /// The game shows the last line written here, so each line says what is going on.
 /// </summary>
