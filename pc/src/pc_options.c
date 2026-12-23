@@ -474,8 +474,30 @@ int pcOptBusy(void)
     return 1;   /* this frame's buttons are the ones just pressed */
 }
 
-/* the line at the bottom of the page */
+/* what the row means */
 const char* pcOptHelp(int page, int row)
+{
+    static const char* const display[D_ROWS] = {
+        "The size of the game's window or screen.", "How the game fills your screen.", "Wide ones show more at the sides.",
+        "Higher is sharper, and more work for the graphics card.", "60 adds a picture in between, for smoother motion.",
+        "The game waits while you use another window.", "",
+    };
+
+    if (page == PAGE_DISPLAY)
+    {
+        return display[row];
+    }
+
+    if (capturing >= 0)
+    {
+        return capturing_pad ? "Press the new button." : "Press the new key.";
+    }
+
+    return (row < nbind) ? "" : (row == nbind) ? "All keys and buttons as they were at first." : "";
+}
+
+/* the buttons, at the bottom of the page */
+const char* pcOptHint(int page, int row)
 {
     if (page == PAGE_DISPLAY)
     {
