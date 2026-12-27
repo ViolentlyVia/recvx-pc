@@ -5,6 +5,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BUILD = os.path.join(ROOT, "build_pc")
 KATANA_SRC = os.path.join(ROOT, "include/recvx-decomp-katana/KATANA/Include")
 KATANA_DST = os.path.join(BUILD, "katana_inc")
+# Linux only: second spellings of the Katana headers (see katana_case_names). Outside the checkout,
+# because OneDrive and Windows can't hold two names that differ only in case.
+KATANA_CASE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "recvx-pc", "katana_case")
 # Dreamcast libc headers that must not shadow the host CRT
 LIBC = {"assert.h", "ctype.h", "errno.h", "float.h", "limits.h", "math.h", "setjmp.h",
         "stdarg.h", "stddef.h", "stdio.h", "stdlib.h", "string.h"}
@@ -18,6 +21,8 @@ INCLUDES = [
     "src/cri/mwlib/ee/lib/libadxe",
     "src/ps2/veronica/prog",
 ]
+if os.name != "nt":
+    INCLUDES.insert(INCLUDES.index("build_pc/katana_inc") + 1, KATANA_CASE)
 
 CFLAGS = ["/nologo", "/TC", "/std:c17", "/W3", "/wd4244", "/wd4305", "/wd4996", "/wd4828",
           "/wd4005", "/wd4068", "/we4716", "/wd4307", "/Zc:preprocessor", "/wd5105", "/DTARGET_PC", "/FIpc_prefix.h"]
@@ -51,16 +56,19 @@ def sync_katana():
 
 def katana_case_names():
     """The Katana headers include each other with names in another case (SG_MWPLY.H for
-    sg_mwply.h): on a case-sensitive file system those names get a copy of their own."""
+    sg_mwply.h): on a case-sensitive file system those names get a copy in KATANA_CASE."""
+    os.makedirs(KATANA_CASE, exist_ok=True)
     files = {f.lower(): f for f in os.listdir(KATANA_DST)}
     for f in list(files.values()):
         with open(os.path.join(KATANA_DST, f), encoding="latin-1") as h:
             names = re.findall(r'^\s*#\s*include\s*[<"]([^>"/]+)[>"]', h.read(), re.M)
         for name in names:
             real = files.get(name.lower())
-            dst = os.path.join(KATANA_DST, name)
-            if real is not None and real != name and not os.path.exists(dst):
-                shutil.copyfile(os.path.join(KATANA_DST, real), dst)
+            if real is None or real == name:
+                continue
+            src, dst = os.path.join(KATANA_DST, real), os.path.join(KATANA_CASE, name)
+            if not os.path.exists(dst) or os.path.getmtime(dst) < os.path.getmtime(src):
+                shutil.copyfile(src, dst)
 
 
 def include_flags():
