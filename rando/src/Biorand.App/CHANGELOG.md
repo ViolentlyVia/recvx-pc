@@ -1,5 +1,8 @@
 # Biorand++
 
+## 1.3.0
+- CV:X: the game's RANDOMIZER pages have the look of its new menus. The randomizer is the same.
+
 ## 1.2.1
 - The version is the port's from here on (there is no 1.1).
 - CV:X: the game's own title menu has RANDOMIZER, with BioRand's settings: presets, items, starting
