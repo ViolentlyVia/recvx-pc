@@ -22,8 +22,10 @@ EXE = os.path.join(OUT_DIR, "recvx")
 # -fpermissive: old C that MSVC only warns about (implicit declarations, pointer mismatches).
 # Locals start at zero: some game code reads variables it never set (KazuSet), harmless with the
 # PS2's and MSVC's leftover values, not with GCC's.
+# Loops run as written: some step past the end of a small array inside a bigger block (the VU0
+# matrix registers), which GCC may otherwise take as proof that the loop ends sooner.
 # Plain C17 with POSIX names: the BSD ones (u_long, u_int) would clash with the PS2 SDK's.
-CFLAGS = ["-m32", "-std=c17", "-D_XOPEN_SOURCE=700", "-msse2", "-mfpmath=sse", "-fwrapv", "-fno-strict-aliasing", "-fcommon",
+CFLAGS = ["-m32", "-std=c17", "-D_XOPEN_SOURCE=700", "-msse2", "-mfpmath=sse", "-fwrapv", "-fno-strict-aliasing", "-fno-aggressive-loop-optimizations", "-fcommon",
           "-fno-merge-constants", "-fno-pie", "-g", "-w", "-fpermissive", "-ftrivial-auto-var-init=zero", "-DTARGET_PC", "-D_FILE_OFFSET_BITS=64",
           "-include", "pc_prefix.h"]
 

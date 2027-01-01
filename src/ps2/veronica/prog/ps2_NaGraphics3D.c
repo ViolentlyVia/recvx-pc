@@ -24,7 +24,13 @@ void Ps2SetPlane(PS2_PLANE* p, sceVu0FVECTOR v0, sceVu0FVECTOR v1, sceVu0FVECTOR
     
     sceVu0Normalize(p->norm, tmp0);
 
+#ifdef TARGET_PC
+    /* the PS2 code copies the address of v0, not v0: next to nothing as floats there, which is right
+     * (the eye is at 0,0,0), but not a number on Linux, whose stack is at the top of memory */
+    p->pos[0] = p->pos[1] = p->pos[2] = p->pos[3] = 0;
+#else
     *(long128*)p->pos = *(long128*)&v0;
+#endif
 }
 
 // 98.22% matching
