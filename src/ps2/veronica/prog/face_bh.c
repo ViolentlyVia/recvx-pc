@@ -577,7 +577,13 @@ void fmCnkInitContext(MASK_WORK* fm, void* data, NJS_CNK_OBJECT* root, ML_WORK* 
     {
         for (j = 0; j++ < vlist->nvnum; ) 
         {
+#ifdef TARGET_PC
+            /* PC: read before the step; the line below leaves the order to the compiler */
+            *nlist = (int)&dvp[*nlist * vofs];
+            nlist++;
+#else
             *nlist++ = (int)&dvp[*nlist * vofs];
+#endif
         } 
     }
     

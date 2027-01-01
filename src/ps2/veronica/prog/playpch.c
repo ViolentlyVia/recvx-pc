@@ -290,9 +290,17 @@ static void SetOneObjectMotion(BH_PWORK* ewP, NJS_CNK_OBJECT* objP, int* ang)
             
             srcP = objP->ang;
             
+#ifdef TARGET_PC
+            /* PC: the lines below step the pointer and store through it at once; GCC steps first,
+             * and the result went into the next angle (twisted limbs, and zombies thrown about) */
+            srcP[0] = 32768 + srcP[0];
+            srcP[1] = 32768 - srcP[1];
+            srcP[2] = 32768 + srcP[2];
+#else
             *srcP = 32768 + *srcP++;
             *srcP = 32768 - *srcP;
             *srcP = 32768 + *++srcP;
+#endif
         }
         
         AngZyxToYzx(objP->ang, tmpS);
