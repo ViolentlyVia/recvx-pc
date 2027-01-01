@@ -79,6 +79,103 @@ static void pcCloseWallGap(ML_WORK* mdl)
 
     v[0][0] = v[1][0] = 14.98f;
 }
+
+/* Room 1,5 in widescreen: the long wall with the door stops at z 85, just outside the 4:3 view of the
+ * camera behind the corner (the corner itself is hidden there, it stands in the way). Carries the
+ * wall and its moulding on to z 100, where the room ends. The texture does not repeat, so it runs
+ * back from z 83 over the plain stone there, stretched to stop short of the gun case painted next to
+ * it. From inside the room the corner covers the new part. */
+static void pcExtendWall(NJS_CNK_MODEL* mdl, int points)
+{
+    float* v;
+    short* pl;
+    int* vlist;
+    int strip, n, i, j, k;
+
+    if ((mdl == NULL) || (mdl->vlist == NULL) || (mdl->plist == NULL))
+    {
+        return;
+    }
+
+    /* one list of points with normals, 8 words each after a 16 word header */
+    vlist = (int*)mdl->vlist;
+    v = (float*)&vlist[16];
+
+    if (((vlist[0] & 0xFF) != 0x33) || (vlist[1] != (points << 16)))
+    {
+        return;
+    }
+
+    for (pl = (short*)mdl->plist; (pl[0] & 0xFF) != 0xFF; )
+    {
+        int type = pl[0] & 0xFF;
+
+        if (type < 16)
+        {
+            pl += (type < 8) ? 1 : 2;
+            continue;
+        }
+
+        if (type == 0x42) /* strips of (point, u, v) */
+        {
+            short* st = &pl[3];
+
+            for (strip = pl[2] & 0x3FFF; strip > 0; strip--, st += 1 + (n * 3))
+            {
+                n = (st[0] < 0) ? -st[0] : st[0];
+
+                for (i = 0; i < n; i++)
+                {
+                    short* a = &st[1 + (i * 3)];
+
+                    for (j = 0; (j < n) && (v[(a[0] * 8) + 2] == 85.0f); j++)
+                    {
+                        short* b = &st[1 + (j * 3)];
+
+                        if ((v[(b[0] * 8) + 2] == 83.0f) && (v[b[0] * 8] == v[a[0] * 8]) && (v[(b[0] * 8) + 1] == v[(a[0] * 8) + 1]))
+                        {
+                            for (k = 1; k < 3; k++)
+                            {
+                                a[k] = (short)(b[k] + (((b[k] - a[k]) * 3) / 4));
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        pl += 2 + (unsigned short)pl[1];
+    }
+
+    for (i = 0; i < points; i++)
+    {
+        if (v[(i * 8) + 2] == 85.0f)
+        {
+            v[(i * 8) + 2] = 100.0f;
+        }
+    }
+}
+
+static void pcFixRoomEdges(void)
+{
+    int i;
+
+    if ((sys->stg_no != 1) || (sys->rom_no != 5) || (rom->mdl.objP == NULL) || (rom->mdl.obj_num != 129) || (rom->cut_n <= 2))
+    {
+        return;
+    }
+
+    pcExtendWall(rom->mdl.objP[2].model, 60);
+    pcExtendWall(rom->mdl.objP[4].model, 36);
+
+    /* the camera facing the bookcase hides what the 4:3 view leaves out at the sides: the door with
+     * the picture above it (pieces 1 and 3) and the gun cases behind (5 to 24) */
+    for (i = 1; i <= 24; i++)
+    {
+        rom->cutp[2].cam[0].hidobj[0] &= ~(0x80000000 >> i);
+    }
+}
 #endif
 
 // 99.97% matching
@@ -139,6 +236,7 @@ void bhSetRoom()
     npCnkFlatOff(rom->mdl.objP);
 #ifdef TARGET_PC
     pcCloseWallGap(&rom->mdl);
+    pcFixRoomEdges();
 #endif
     
     for (i = 0; i < 100; i++) 
