@@ -43,6 +43,44 @@ void bhSetRDT()
     bhSetRoom();
 }
 
+#ifdef TARGET_PC
+/* Room 1,5: the wall with the projector screen was built 0.2 too far right (x 15.2 to 45.2, the
+ * cabinets end at 15 and 45), so the background showed through a slit beside the tank's display
+ * case. Pulls the left edge of the wall's front just over the edge of the case. */
+static void pcCloseWallGap(ML_WORK* mdl)
+{
+    static const int corner[2] = { 60, 63 };
+    float* v[2];
+    int* vlist;
+    int i;
+
+    if ((sys->stg_no != 1) || (sys->rom_no != 5) || (mdl->objP == NULL) || (mdl->obj_num <= 106) || (mdl->objP[106].model == NULL))
+    {
+        return;
+    }
+
+    vlist = (int*)mdl->objP[106].model->vlist;
+
+    /* one list of 77 points with normals, 8 words each after a 16 word header */
+    if ((vlist == NULL) || ((vlist[0] & 0xFF) != 0x33) || (vlist[1] != (77 << 16)))
+    {
+        return;
+    }
+
+    for (i = 0; i < 2; i++)
+    {
+        v[i] = (float*)&vlist[16 + (corner[i] * 8)];
+
+        if ((fabsf(v[i][0] - 15.2f) > 0.001f) || (fabsf(v[i][2] - 24.1f) > 0.001f))
+        {
+            return;
+        }
+    }
+
+    v[0][0] = v[1][0] = 14.98f;
+}
+#endif
+
 // 99.97% matching
 void bhSetRoom()
 {
@@ -99,6 +137,9 @@ void bhSetRoom()
     bhMlbBinRealize(mdlhed, &rom->mdl); 
     
     npCnkFlatOff(rom->mdl.objP);
+#ifdef TARGET_PC
+    pcCloseWallGap(&rom->mdl);
+#endif
     
     for (i = 0; i < 100; i++) 
     {
