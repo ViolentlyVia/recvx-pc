@@ -13,7 +13,11 @@
  * off screen the rest must not pair with their neighbours. Runs of segments whose coordinates
  * changed (scrolling water) are paired afterwards if both frames have the same number of them
  * between the same matched segments. A segment that moved too far (a
- * camera cut, something placed elsewhere) is drawn where it is now; when most of the picture
+ * camera cut, something placed elsewhere) is drawn where it is now.
+ *
+ * Texture coordinates go halfway too where a texture scrolls: a small step, much like the one the
+ * frame before. Steps out of nowhere (the next picture of an animation, another digit) are not
+ * blended, as halfway there lies between two pictures. When most of the picture
  * changed, or anything needs the GS's output during the frame (sceGsExecStoreImage), the frame is
  * shown as it is, once.
  *
@@ -30,17 +34,32 @@ int pcIniGetInt(const char* key, int def);
 
 int gsInterpRecording;
 
+/* Effects that copy the screen into a texture and draw that (water ripples, monitors) do not look
+ * at the copy themselves. The game sets this around such a sceGsExecStoreImage: the copy is then
+ * recorded too and made in both runs, and the texture's upload takes what the copy left in memory,
+ * not what was there when it was recorded. */
+int pcGsInterpStoreLater;
+
 typedef struct {
     u64 v;
     unsigned int w;         /* packed ST: Q; data: quadwords */
     unsigned short reg;
-    unsigned short data;    /* 1: image data at blob + v */
+    unsigned short data;    /* OP_... */
 } Op;
+
+enum { OP_REG, OP_DATA /* image data at blob + v */, OP_LIVE /* image data at address v */,
+       OP_STORE /* screen copy, a Store at blob + v */ };
+
+typedef struct { u64 bitbltbuf, trxpos, trxreg; unsigned char* out; size_t size; } Store;
 
 static Op* ops;
 static int nops, ops_cap;
 static unsigned char* blob;
 static size_t blob_len, blob_cap;
+
+#define MAX_LATER 16
+static struct { const unsigned char* at; size_t size; } later[MAX_LATER];   /* memory recorded copies will fill */
+static int nlater;
 
 static int frame_ops;        /* the frame ends here (the swap packet follows) */
 static size_t frame_blob;
@@ -52,6 +71,9 @@ typedef struct {
     unsigned int prim, tex, count;
     int first;              /* index into xyz */
     int rgba_first, rgba_count;   /* index into rgba: the vertex colors */
+    float du, dv;           /* the first vertex's texture step since the previous frame */
+    float wu, wv;           /* whole textures to leave out of the steps (a scroll that wrapped) */
+    int scroll;             /* the texture coordinates are blended */
 } Seg;
 
 typedef struct {
@@ -63,6 +85,8 @@ typedef struct {
     int nrgba, rgba_cap;
     float* uv;              /* two per xyz: texture coordinates */
     int uv_cap;
+    float* q;               /* one per xyz: Q */
+    int q_cap;
 } Geo;
 
 static Geo geo[2];
@@ -72,7 +96,7 @@ static int prev_valid;
 static int* match;          /* per segment of cur: the segment of prev, or -1 */
 static int match_cap;
 
-static struct { int frames, blended, plain, broken; long verts, loose, wrong; } stats;
+static struct { int frames, blended, plain, broken; long verts, loose, wrong, scrolled; } stats;
 
 static void count_frame(int blended)
 {
@@ -89,8 +113,8 @@ static void count_frame(int blended)
 
     if (stats.frames >= 300)
     {
-        pcLog("smooth motion: %d of %d frames blended, %d not, %d broken off; %ld verts, %ld unmatched, %ld look-alikes kept apart",
-              stats.blended, stats.frames, stats.plain, stats.broken, stats.verts, stats.loose, stats.wrong);
+        pcLog("smooth motion: %d of %d frames blended, %d not, %d broken off; %ld verts, %ld unmatched, %ld look-alikes kept apart, %ld scrolling",
+              stats.blended, stats.frames, stats.plain, stats.broken, stats.verts, stats.loose, stats.wrong, stats.scrolled);
         memset(&stats, 0, sizeof(stats));
     }
 }
@@ -147,10 +171,8 @@ void gsInterpRecordReg(int reg, u64 value, unsigned int w)
     o->data = 0;
 }
 
-void gsInterpRecordData(const unsigned char* data, int qwc)
+static void add_blob(const void* data, size_t bytes)
 {
-    size_t bytes = (size_t)qwc * 16;
-
     if (blob_len + bytes > blob_cap)
     {
         size_t c = (blob_cap > 0) ? blob_cap : (1 << 20);
@@ -170,9 +192,56 @@ void gsInterpRecordData(const unsigned char* data, int qwc)
     }
 
     memcpy(blob + blob_len, data, bytes);
-    gsInterpRecordReg(0, blob_len, (unsigned int)qwc);
-    ops[nops - 1].data = 1;
     blob_len += bytes;
+}
+
+static void add_op(int kind, u64 v, unsigned int w)
+{
+    gsInterpRecordReg(0, v, w);
+    ops[nops - 1].data = (unsigned short)kind;
+}
+
+void gsInterpRecordData(const unsigned char* data, int qwc)
+{
+    size_t bytes = (size_t)qwc * 16;
+    int i;
+
+    for (i = 0; i < nlater; i++)
+    {
+        if ((data < later[i].at + later[i].size) && (data + bytes > later[i].at))
+        {
+            add_op(OP_LIVE, (u64)(size_t)data, (unsigned int)qwc);
+            return;
+        }
+    }
+
+    add_op(OP_DATA, blob_len, (unsigned int)qwc);
+    add_blob(data, bytes);
+}
+
+/* records a screen copy; 0 when it has to be made now */
+int gsInterpRecordStore(u64 bitbltbuf, u64 trxpos, u64 trxreg, void* out)
+{
+    Store s;
+
+    if (!gsInterpRecording || !pcGsInterpStoreLater || (nlater >= MAX_LATER))
+    {
+        return 0;
+    }
+
+    memset(&s, 0, sizeof(s));
+    s.bitbltbuf = bitbltbuf;
+    s.trxpos = trxpos;
+    s.trxreg = trxreg;
+    s.out = (unsigned char*)out;
+    s.size = (size_t)(trxreg & 0xFFF) * (size_t)((trxreg >> 32) & 0xFFF) * gsPsmBits((int)(bitbltbuf >> 24) & 0x3F) / 8;
+
+    add_op(OP_STORE, blob_len, 0);
+    add_blob(&s, sizeof(s));
+    later[nlater].at = s.out;
+    later[nlater].size = s.size;
+    nlater++;
+    return 1;
 }
 
 static int is_xyz(int reg)
@@ -296,7 +365,9 @@ static void scan(Geo* g, int n)
 
                 g->xyz = (u64*)grow(g->xyz, &g->xyz_cap, g->nxyz + 1, sizeof(u64));
                 g->uv = (float*)grow(g->uv, &g->uv_cap, (g->nxyz + 1) * 2, sizeof(float));
+                g->q = (float*)grow(g->q, &g->q_cap, g->nxyz + 1, sizeof(float));
                 vertex_uv(prim, st, uv, q, &g->uv[g->nxyz * 2]);
+                g->q[g->nxyz] = q;
                 g->xyz[g->nxyz++] = o->v;
                 s->count++;
             }
@@ -412,6 +483,51 @@ static void fill_gaps(void)
     }
 }
 
+#define SCROLL_MAX 0.05f    /* the largest step per frame; pictures of an animation lie further apart */
+#define SCROLL_VAR 0.004f   /* how much a step may differ from the last one, besides half its size */
+
+/* does the texture of a matched segment scroll? */
+static void find_scroll(const Seg* a, Seg* b)
+{
+    const float* ua = &prev->uv[a->first * 2];
+    const float* ub = &cur->uv[b->first * 2];
+    float most = 0.0f;
+    int n;
+
+    /* textured, with ST: UV is 2D, whose steps are other pictures or edges rounded to a texel */
+    if ((b->prim & 0x110) != 0x10)
+    {
+        return;
+    }
+
+    b->wu = floorf(ub[0] - ua[0] + 0.5f);   /* textures repeat every 1.0 */
+    b->wv = floorf(ub[1] - ua[1] + 0.5f);
+
+    b->du = ub[0] - ua[0] - b->wu;
+    b->dv = ub[1] - ua[1] - b->wv;
+
+    for (n = 0; n < b->count; n++)
+    {
+        float u = fabsf(ub[n * 2] - ua[n * 2] - b->wu), v = fabsf(ub[n * 2 + 1] - ua[n * 2 + 1] - b->wv);
+
+        if (!(u <= SCROLL_MAX) || !(v <= SCROLL_MAX))
+        {
+            return;
+        }
+
+        most = (u > most) ? u : most;
+        most = (v > most) ? v : most;
+    }
+
+    /* below 0.00002 it is rounding: the coordinates come from a division by Q */
+    if ((most > 0.00002f) && (fabsf(b->du - a->du) <= SCROLL_VAR + fabsf(b->du) * 0.5f) &&
+        (fabsf(b->dv - a->dv) <= SCROLL_VAR + fabsf(b->dv) * 0.5f))
+    {
+        b->scroll = 1;
+        stats.scrolled += b->count;
+    }
+}
+
 /* pairs cur's segments with prev's; returns 0 when the picture changed too much to blend */
 static int align(void)
 {
@@ -498,7 +614,7 @@ static int align(void)
     /* segments that moved too far are drawn where they are now */
     for (j = 0; j < cur->nseg; j++)
     {
-        const Seg* b = &cur->seg[j];
+        Seg* b = &cur->seg[j];
         const Seg* a;
         int n, far = 0;
 
@@ -531,6 +647,7 @@ static int align(void)
         else
         {
             matched += b->count;
+            find_scroll(a, b);
         }
     }
 
@@ -576,6 +693,21 @@ static u64 halfway(u64 a, u64 b, int reg)
     return r;
 }
 
+/* vertex k of a scrolling segment: its ST halfway */
+static u64 halfway_st(const Seg* a, const Seg* b, int k, u64 v)
+{
+    const float* ua = &prev->uv[(a->first + k) * 2];
+    const float* ub = &cur->uv[(b->first + k) * 2];
+    float q = (cur->q[b->first + k] != 0.0f) ? cur->q[b->first + k] : 1.0f;
+    float st[2];
+    u64 r;
+
+    st[0] = reg_float(v) - (ub[0] - ua[0] - b->wu) * 0.5f * q;
+    st[1] = reg_float(v >> 32) - (ub[1] - ua[1] - b->wv) * 0.5f * q;
+    memcpy(&r, st, sizeof(r));
+    return r;
+}
+
 /* executes ops [0, n) from the recording's start state; blended: halfway to prev */
 static void run(int n, int blended)
 {
@@ -590,9 +722,25 @@ static void run(int n, int blended)
         const Op* o = &ops[i];
         u64 v = o->v;
 
-        if (o->data)
+        if (o->data == OP_DATA)
         {
             gsMemTransferData(blob + (size_t)o->v, (int)o->w);
+            continue;
+        }
+
+        if (o->data == OP_LIVE)
+        {
+            gsMemTransferData((const unsigned char*)(size_t)o->v, (int)o->w);
+            continue;
+        }
+
+        if (o->data == OP_STORE)
+        {
+            Store st;
+
+            memcpy(&st, blob + (size_t)o->v, sizeof(st));
+            gsRendererFlush();
+            gsMemReadImageRegs(st.bitbltbuf, st.trxpos, st.trxreg, st.out);
             continue;
         }
 
@@ -612,6 +760,15 @@ static void run(int n, int blended)
             }
 
             c++;
+        }
+        else if ((o->reg == 0x02) || (o->reg == GS_REG_PACKED_ST))
+        {
+            const Seg* b = &cur->seg[s];
+
+            if (blended && (match[s] >= 0) && b->scroll && (k < b->count))
+            {
+                v = halfway_st(&prev->seg[match[s]], b, k, v);
+            }
         }
         else if (is_xyz(o->reg))
         {
@@ -634,8 +791,18 @@ static void reset(void)
 {
     nops = 0;
     blob_len = 0;
+    nlater = 0;
     frame_ops = 0;
     frame_blob = 0;
+}
+
+/* texture memory is about to move or be handed out: copies recorded for it are made now */
+void pcGsInterpFinishStores(void)
+{
+    if (nlater > 0)
+    {
+        gsInterpBreak();
+    }
 }
 
 /* something needs the GS's output now: execute what was recorded, and draw live until the frame
@@ -759,11 +926,23 @@ void pcGsInterpCommit(void)
     memmove(ops, ops + frame_ops, (size_t)rest * sizeof(Op));
     memmove(blob, blob + frame_blob, rest_blob);
 
+    nlater = 0;
+
     for (i = 0; i < rest; i++)
     {
-        if (ops[i].data)
+        if ((ops[i].data == OP_DATA) || (ops[i].data == OP_STORE))
         {
             ops[i].v -= frame_blob;
+        }
+
+        if ((ops[i].data == OP_STORE) && (nlater < MAX_LATER))
+        {
+            Store st;
+
+            memcpy(&st, blob + (size_t)ops[i].v, sizeof(st));
+            later[nlater].at = st.out;
+            later[nlater].size = st.size;
+            nlater++;
         }
     }
 

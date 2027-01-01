@@ -499,7 +499,15 @@ void	njSetTextureName(NJS_TEXNAME *texname,void *addr,Uint32 globalIndex,Uint32 
 // 100% matching!
 void	njRenderTextureNum(Uint32 n)
 {
+#ifdef TARGET_PC
+    extern int pcGsInterpStoreLater;   /* smooth motion (gs_interp.c): only drawn again, never read */
+
+    pcGsInterpStoreLater = 1;
+#endif
     StoreRenderTex(((NJS_TEXMEMLIST*)Ps2_current_texlist->textures[Ps2_current_texno].texaddr)->texinfo.texsurface.pSurface);
+#ifdef TARGET_PC
+    pcGsInterpStoreLater = 0;
+#endif
 }
 
 // 100% matching!
@@ -511,7 +519,15 @@ void	njRenderTextureNumG(Uint32 globalIndex)
     
     if (no >= 0) 
     {
+#ifdef TARGET_PC
+        extern int pcGsInterpStoreLater;
+
+        pcGsInterpStoreLater = 1;
+#endif
         StoreRenderTex(Ps2_tex_info[no].texinfo.texsurface.pSurface);
+#ifdef TARGET_PC
+        pcGsInterpStoreLater = 0;
+#endif
     }
     else 
     {
@@ -573,6 +589,14 @@ int Ps2TextureMalloc(NJS_TEXMEMLIST* p)
     TIM2_PICTUREHEADER_EX* timp; 
     TIM2_PICTUREHEADER_EX* last2; 
 
+#ifdef TARGET_PC
+    {
+        extern void pcGsInterpFinishStores(void);
+
+        pcGsInterpFinishStores();   /* recorded screen copies go where their textures are now */
+    }
+
+#endif
     if ((p->texinfo.texsurface.Type >> 24) == 11) 
     {
         size = 1048832;
@@ -742,6 +766,14 @@ int Ps2TextureGarbageCollectionAll()
     unsigned char* real_p; 
     TIM2_PICTUREHEADER_EX* temp; // not from the debugging symbols
     
+#ifdef TARGET_PC
+    {
+        extern void pcGsInterpFinishStores(void);
+
+        pcGsInterpFinishStores();
+    }
+
+#endif
     ring_check();
     
     for (p = &Ps2_tm_list_1st; p->admin.after != &Ps2_tm_list_last; p = (TIM2_PICTUREHEADER_EX*)real_p)

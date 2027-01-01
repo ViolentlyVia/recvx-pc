@@ -859,6 +859,11 @@ void gsMemReadImageRegs(uint64_t bitbltbuf, uint64_t trxpos, uint64_t trxreg, vo
 {
     GsRegs r;
 
+    if (gsInterpRecordStore(bitbltbuf, trxpos, trxreg, out))
+    {
+        return;
+    }
+
     gsInterpBreak();   /* the picture so far is needed now */
     r = gsRegs;
     gsFlushPrims();
