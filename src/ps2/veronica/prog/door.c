@@ -395,7 +395,7 @@ static void pc_door_skip(_door_wrk* dwP)
     static int enabled = -1;
     static int armed;
 
-    if (enabled < 0)
+    if ((enabled < 0) || (dwP->time == 0))   /* at each door: the settings can change it */
     {
         enabled = pcIniGetInt("skip_doors", 0) != 0;
     }

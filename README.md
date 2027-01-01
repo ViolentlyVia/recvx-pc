@@ -121,7 +121,7 @@ Keyboard: arrows = move, Z = Cross, X = Square, C = Circle, V = Triangle, A / S 
 Enter = Start, Backspace = Select, hold Numpad 0 = fast-forward, F11 or Alt+Enter =
 fullscreen on/off, F9 = back to the title screen (pauses and asks; F9 again to confirm). The
 window title shows the frame rate. Game controllers are picked up automatically; a controller
-with motors vibrates like a DualShock 2 (VIBRATION in the title OPTION menu turns it on or off).
+with motors vibrates like a DualShock 2 (OPTIONS > CONTROLS turns it on or off).
 
 Saves are written to `build_pc/saves` (copy the folder to back them up).
 
@@ -131,10 +131,17 @@ Run `recvx-config.exe` (next to `recvx.exe`) to change the display settings, fol
 key / controller bindings; it writes `recvx.ini`. "Save and play" starts the game, and
 "Randomizer..." starts Biorand++.
 
-The display settings and bindings can also be changed in the game: OPTION > SCREEN SETUP
-(resolution, display mode, aspect ratio, internal resolution, 30 or 60 frames a second, pausing
-while inactive) and OPTION > KEY CONFIG (select a binding and press the new key or controller
-button; Esc cancels, Delete clears it). Changes take effect at once and are saved to `recvx.ini`.
+Everything but the folders can also be changed in the game, under OPTIONS on the title screen or
+with Select while playing. L1 / R1 change the page:
+
+- **DISPLAY**: display mode, resolution, aspect ratio, internal resolution, HD textures on or off,
+  30 or 60 frames a second, vertical sync, a brightness test.
+- **AUDIO**: master, music, sound effect and voice volume, stereo or mono.
+- **CONTROLS**: vibration, and every key and controller button (select one and press the new key or
+  button; Esc cancels, Delete clears it).
+- **GAME**: skipping doors and the intro, HD movies, pausing while inactive, saving anywhere.
+
+Changes take effect at once (skipping the intro: at the next start) and are saved to `recvx.ini`.
 
 ### recvx.ini
 
@@ -146,6 +153,8 @@ Optional, next to `recvx.exe`, one `key=value` per line (the settings app writes
 | `iso=` | disc image to run from instead of extracted data |
 | `saves=` | save folder (default: `saves` next to the exe; a relative path is relative to the exe, and missing folders are created) |
 | `hd_textures=` | folder of a PCSX2 texture replacement pack (`.dds` files) |
+| `hd_textures_on=` | `0` shows the original textures although a pack is set (default `1`) |
+| `volume_master=`, `volume_music=`, `volume_effects=`, `volume_voice=` | volumes, 0 to 100 (default 100; movies follow the master volume only) |
 | `debug_save=1` | debug: the "Save anywhere" key (F5) opens the typewriter's save screen anywhere in normal play, without an ink ribbon |
 | `scale=` | internal resolution multiplier, 1 to 8 (default 3: 1920x1440 at 4:3) |
 | `aspect=` | display aspect, e.g. `16:9` or `21:9` (default `4:3`) |

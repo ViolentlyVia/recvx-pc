@@ -1124,6 +1124,7 @@ static void render(void)
     if (audio_voice < 0)
     {
         audio_voice = pcAudioOpenVoice();
+        pcAudioSetGroup(audio_voice, PC_VOL_EFFECTS);
     }
 
     want = OUT_RATE * 60 / 1000 - pcAudioQueuedSamples(audio_voice);

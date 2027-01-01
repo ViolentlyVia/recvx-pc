@@ -668,6 +668,30 @@ int pcVideoSetAspect(int w, int h)
     return 1;
 }
 
+int pcVideoVsync(void)
+{
+    video_settings();
+    return video_cfg.vsync;
+}
+
+void pcVideoSetVsync(int on)
+{
+    video_settings();
+    video_cfg.vsync = on;
+    SDL_GL_SetSwapInterval(on);
+    pcIniSet("vsync", on ? "1" : NULL);
+}
+
+/* QUIT in the title menu: as if the window was closed */
+void pcVideoQuit(void)
+{
+    SDL_Event ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.type = SDL_QUIT;
+    SDL_PushEvent(&ev);
+}
+
 int pcVideoPauseUnfocused(void)
 {
     video_settings();
@@ -913,6 +937,7 @@ static int pause_until_active(void)
 }
 
 static Uint32 last_mouse_move;
+static int pad_used_last = -1;   /* the menus name the buttons of what the player used last */
 
 int pcVideoPumpEvents(void)
 {
@@ -943,6 +968,16 @@ int pcVideoPumpEvents(void)
         if (capture_event(&ev))
         {
             continue;   /* a key or button being bound: not for the game */
+        }
+
+        if (ev.type == SDL_KEYDOWN)
+        {
+            pad_used_last = 0;
+        }
+        else if ((ev.type == SDL_CONTROLLERBUTTONDOWN) ||
+                 ((ev.type == SDL_CONTROLLERAXISMOTION) && ((ev.caxis.value > 16000) || (ev.caxis.value < -16000))))
+        {
+            pad_used_last = 1;
         }
 
         /* the mouse is not used by the game: it hides after 2 seconds without moving */
@@ -1271,6 +1306,21 @@ static struct {
     char name[64];
 } capture;
 
+/* 0 keyboard, 1 controller, 2 PlayStation controller */
+int pcPadPromptKind(void)
+{
+    SDL_GameControllerType t;
+
+    if ((controller == NULL) || (pad_used_last == 0))
+    {
+        return 0;
+    }
+
+    t = SDL_GameControllerGetType(controller);
+
+    return ((t == SDL_CONTROLLER_TYPE_PS3) || (t == SDL_CONTROLLER_TYPE_PS4) || (t == SDL_CONTROLLER_TYPE_PS5)) ? 2 : 1;
+}
+
 void pcPadCaptureStart(int pad)
 {
     capture.active = 1;
@@ -1514,26 +1564,15 @@ static unsigned int save_request;    /* SDL ticks of the press, 0 = none */
 
 static void save_event(const SDL_Event* ev)
 {
-    static int enabled = -1;
-
-    if (enabled < 0)
-    {
-        enabled = pcIniGetInt("debug_save", 0) != 0;
-    }
-
     load_bindings();
 
     if (((ev->type == SDL_KEYDOWN) && !ev->key.repeat && (ev->key.keysym.scancode != SDL_SCANCODE_UNKNOWN) &&
          (ev->key.keysym.scancode == pad_map[PAD_SAVE].key)) ||
         ((ev->type == SDL_CONTROLLERBUTTONDOWN) && (ev->cbutton.button == pad_map[PAD_SAVE].button)))
     {
-        if (!enabled)
+        if (pcIniGetInt("debug_save", 0) == 0)   /* read at each press: the settings can change it */
         {
-#ifdef _WIN32
-            title_notice_show("Save anywhere is off: turn it on in recvx-config.exe");
-#else
-            title_notice_show("Save anywhere is off: set debug_save=1 in recvx.ini");
-#endif
+            title_notice_show("Save anywhere is off: turn it on in OPTIONS, GAME");
             pcLog("save anywhere key pressed, but debug_save is off");
             return;
         }

@@ -552,6 +552,40 @@ void mcDisplayFileSelectWindow(SELECTFILEWINDOW* pWin, float fX, float fY, unsig
     SELECTFILEINFO* pFileInfo; 
     unsigned int ulDispCount; 
 
+#ifdef TARGET_PC
+    /* PC: drawn by pcSaveScreenDraw (pc_save_ui.c). Only the typing of a new save runs here: one
+     * letter every 6 frames, with its sounds */
+    pFileInfo = &pWin->pRecordTop[pWin->slDispTopNumber + pWin->sCursol];
+
+    if (pWin->ulFileState == 1)
+    {
+        if (ulCall == 1)
+        {
+            pWin->slDispWriteMesMax = mcSetStringSaveFile(pFileInfo);
+
+            ulCall = 0;
+        }
+
+        if ((pWin->sWaitMesTimer % 6) == 0)
+        {
+            mcCallMessageTypeSe(pFileInfo, pWin->slDispWriteMes);
+
+            pWin->slDispWriteMes++;
+        }
+        else if (pWin->slDispWriteMes >= pWin->slDispWriteMesMax)
+        {
+            ulCall = 1;
+
+            CallSystemSe(0, 0x80000244);
+
+            pWin->slDispWriteMes++;
+        }
+
+        pWin->sWaitMesTimer++;
+    }
+
+    return;
+#endif
     bhDispMessage(140.0f, 32.0f, 0, 1, 463, 0, 0);
     bhDispMessage(420.0f, 32.0f, 0, 1, port + 464, 0, 0);
 
@@ -906,6 +940,9 @@ void DispUpDownCursol(float fx, float fy, unsigned int mode)
     NJS_POINT2 p[4]; 
     NJS_COLOR col[4]; 
     
+#ifdef TARGET_PC
+    return;   /* PC: pc_save_ui.c marks what is chosen */
+#endif
     p2c.p = p;
     
     p2c.col = col;

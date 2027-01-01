@@ -27,6 +27,8 @@ typedef struct {
     double frac;                   /* resampler phase */
     int sfreq;
     double sim_clock;              /* simulated playback without a device */
+    int group;                     /* PC_VOL_...: whose volume setting it follows */
+    float gain;                    /* what that came to in the last pass */
 } Voice;
 
 static Voice voices[MAX_VOICES];
@@ -51,6 +53,49 @@ static void unlock(void)
     }
 }
 
+static const char* const volume_keys[PC_VOL_GROUPS] = {
+    "volume_master", "volume_music", "volume_effects", "volume_voice",
+};
+static int volumes[PC_VOL_GROUPS] = { 100, 100, 100, 100 };
+
+/* the ear hears loudness on a curve: squared, half way down sounds like half */
+static float group_gain(int group)
+{
+    float m = volumes[PC_VOL_MASTER] / 100.0f, g = (group != PC_VOL_MASTER) ? volumes[group] / 100.0f : 1.0f;
+
+    return m * m * g * g;
+}
+
+int pcAudioVolume(int group)
+{
+    return volumes[group];
+}
+
+void pcAudioSetVolume(int group, int percent)
+{
+    char v[16];
+
+    percent = (percent < 0) ? 0 : (percent > 100) ? 100 : percent;
+
+    if (percent == volumes[group])
+    {
+        return;
+    }
+
+    volumes[group] = percent;
+    snprintf(v, sizeof(v), "%d", percent);
+    pcIniSet(volume_keys[group], (percent == 100) ? NULL : v);
+}
+
+void pcAudioSetGroup(int voice, int group)
+{
+    if (voice >= 0)
+    {
+        voices[voice].group = group;
+        voices[voice].gain = group_gain(group);
+    }
+}
+
 static void SDLCALL callback(void* userdata, Uint8* stream, int len)
 {
     float* out = (float*)stream;
@@ -65,6 +110,7 @@ static void SDLCALL callback(void* userdata, Uint8* stream, int len)
     {
         Voice* vc = &voices[v];
         double step;
+        float gain, gain_step;
 
         if (!vc->used || (vc->sfreq <= 0))
         {
@@ -86,6 +132,11 @@ static void SDLCALL callback(void* userdata, Uint8* stream, int len)
             was_full[v] = full;
         }
 
+        /* a changed volume is reached over the pass, without a click */
+        gain = vc->gain;
+        vc->gain = group_gain(vc->group);
+        gain_step = (vc->gain - gain) / frames;
+
         for (i = 0; i < frames; i++)
         {
             float* a;
@@ -101,9 +152,9 @@ static void SDLCALL callback(void* userdata, Uint8* stream, int len)
             b = vc->ring[(vc->tail + 1) & (RING_FRAMES - 1)];
             t = (float)vc->frac;
 
-            out[i * 2 + 0] += a[0] + (b[0] - a[0]) * t;
-            out[i * 2 + 1] += a[1] + (b[1] - a[1]) * t;
-
+            out[i * 2 + 0] += (a[0] + (b[0] - a[0]) * t) * gain;
+            out[i * 2 + 1] += (a[1] + (b[1] - a[1]) * t) * gain;
+            gain += gain_step;
 
             vc->frac += step;
 
@@ -176,6 +227,17 @@ void pcAudioInit(void)
 
     init_done = 1;
 
+    {
+        int g;
+
+        for (g = 0; g < PC_VOL_GROUPS; g++)
+        {
+            int v = pcIniGetInt(volume_keys[g], 100);
+
+            volumes[g] = (v < 0) ? 0 : (v > 100) ? 100 : v;
+        }
+    }
+
     SDL_zero(want);
     want.freq = OUT_RATE;
     want.format = AUDIO_F32SYS;
@@ -219,6 +281,8 @@ int pcAudioOpenVoice(void)
             voices[v].frac = 0;
             voices[v].sfreq = 0;
             voices[v].sim_clock = pcOsTime();
+            voices[v].group = PC_VOL_MASTER;
+            voices[v].gain = group_gain(PC_VOL_MASTER);
             voices[v].used = 1;
             break;
         }

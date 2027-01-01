@@ -436,6 +436,30 @@ typedef struct {
 #define MAX_TEX 2048
 
 static CachedTex texcache[MAX_TEX];
+
+/* settings menu: HD textures on or off. Every cached texture is looked up again when next used */
+void pcGsSetHdTextures(int on)
+{
+    extern void gsReplaceSetEnabled(int on);
+    int i;
+
+    gsRendererFlush();
+
+    for (i = 0; i < MAX_TEX; i++)
+    {
+        if (texcache[i].used && !texcache[i].hd)
+        {
+            glDeleteTextures(1, &texcache[i].tex);
+        }
+
+        memset(&texcache[i], 0, sizeof(texcache[i]));
+    }
+
+    tex_cached = 0;
+    tex_cached_bytes = 0.0;
+
+    gsReplaceSetEnabled(on);
+}
 static unsigned int* decode_buf;
 
 static void psm_page_size(int psm, int* pw, int* ph)
@@ -1708,8 +1732,8 @@ void gsRendererPresent(unsigned int dispfb_fbp, unsigned int dispfb_fbw)
     glBufferData(GL_ARRAY_BUFFER, sizeof(q), q, GL_STREAM_DRAW);
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
-    /* the build number at the bottom of the title screen (pc_overlay.c), below the copyright
-     * lines (they end at line 450 of 480) */
+    /* the build number at the bottom right of the title screen (pc_overlay.c), below the
+     * copyright lines (they end at line 450 of 480) */
     {
         extern const unsigned char* pcOverlayBuildImage(int height, int* w, int* h);
         const unsigned char* img;
@@ -1724,7 +1748,7 @@ void gsRendererPresent(unsigned int dispfb_fbp, unsigned int dispfb_fbw)
             glEnable(GL_BLEND);
             glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
             glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_COLOR, GL_ZERO, GL_ONE);
-            draw_overlay(img, ow, oh, (vw - ow) / 2, vh * 465 / 480 - oh / 2, vw, vh);
+            draw_overlay(img, ow, oh, vw - ow, vh * 465 / 480 - oh / 2, vw, vh);
             glDisable(GL_BLEND);
         }
     }

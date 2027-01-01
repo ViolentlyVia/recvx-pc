@@ -98,6 +98,42 @@ static void mc_root(void)
     pcLog("saves: %s", root);
 }
 
+/* 1 if a game was saved: the 15 files are all made at the first save, the unused ones zeroed */
+int pcHaveSaves(void)
+{
+    int i, k;
+
+    mc_root();
+
+    for (i = 0; i < 15; i++)
+    {
+        char path[1300];
+        unsigned char head[16];
+        FILE* f;
+        int n;
+
+        snprintf(path, sizeof(path), "%s/BASLUS-20184/SAVEDATA-%02d", root, i);
+
+        if ((f = fopen(path, "rb")) == NULL)
+        {
+            continue;
+        }
+
+        n = (int)fread(head, 1, sizeof(head), f);
+        fclose(f);
+
+        for (k = 0; k < n; k++)
+        {
+            if (head[k] != 0)
+            {
+                return 1;
+            }
+        }
+    }
+
+    return 0;
+}
+
 /* card path -> host path (absolute card paths only; the game always uses those) */
 static void host_path(const char* name, char* out, int size)
 {

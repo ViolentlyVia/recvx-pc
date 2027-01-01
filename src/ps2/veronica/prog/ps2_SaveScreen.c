@@ -298,7 +298,17 @@ int ExecuteSaveScreen(SAVE_SCREEN* pSave)
     }
     
     DispTexture(pSave);
+#ifdef TARGET_PC
+    {
+        /* PC: pc_save_ui.c */
+        void pcSaveScreenDraw(const SELECTFILEWINDOW* w, int saving, int id, int show_list, int choice);
+
+        pcSaveScreenDraw(pSave->pSelectFileWindow, 1, pSave->cMesFlag, (pSave->cCgFlag == 3) || (pSave->cCgFlag == 4),
+                         pSave->sSelectCur);
+    }
+#else
     DispMessageSelect(pSave->cMesFlag);
+#endif
     
     return 0;
 }

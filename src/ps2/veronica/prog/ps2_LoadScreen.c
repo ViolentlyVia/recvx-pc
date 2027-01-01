@@ -10,6 +10,8 @@
 /* PC: saves go to one place (pc_mc.c), so there is no memory card slot to pick. The slot screen
  * is skipped on the way in; coming back to it (cancel, or after a message) leaves the screen. */
 static int pcAutoCard;
+
+void pcSaveScreenDraw(const SELECTFILEWINDOW* w, int saving, int id, int show_list, int choice);   /* pc_save_ui.c */
 #endif
 
 // 100% matching!
@@ -189,7 +191,11 @@ int ExecuteLoadScreen(LOAD_SCREEN* pLoad)
     }
     
     DispLoadTexture(pLoad);
+#ifdef TARGET_PC
+    pcSaveScreenDraw(pLoad->pSelectFileWindow, 0, pLoad->cMesFlag, (pLoad->cCgFlag == 1) || (pLoad->cCgFlag == 2), pLoad->sSelectCur);
+#else
     DispLoadMessageSelect(pLoad->cMesFlag);
+#endif
     
     return 0;
 }

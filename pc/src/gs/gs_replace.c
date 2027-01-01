@@ -142,7 +142,7 @@ void gsReplaceInit(void)
     _findclose(h);
 
     qsort(reps, nreps, sizeof(*reps), cmp_rep);
-    enabled = (nreps > 0);
+    enabled = (nreps > 0) && (pcIniGetInt("hd_textures_on", 1) != 0);
 
     pcLog("hd textures: %d replacements in %s (BC7 %s, BC1-3 %s)", nreps, rep_dir, have_bptc ? "yes" : "NO",
           have_s3tc ? "yes" : "NO");
@@ -293,6 +293,8 @@ float pcFontInkHd[94][2];
 int pcFontInkHdKnown;
 float pcFontInkHdDrop;   /* how much lower its capitals are */
 
+static int font_measured;
+
 static void measure_font(const Replacement* r)
 {
     unsigned char* px;
@@ -343,7 +345,7 @@ static void measure_font(const Replacement* r)
             }
         }
 
-        pcFontInkHdKnown = 1;
+        font_measured = pcFontInkHdKnown = 1;
     }
 
     free(px);
@@ -433,4 +435,16 @@ GLuint gsReplaceLookup(u64 tex0, u64 texa)
 int gsReplaceEnabled(void)
 {
     return enabled;
+}
+
+int gsReplaceCount(void)
+{
+    return nreps;
+}
+
+/* settings menu; the texture cache is emptied by the caller (pcGsSetHdTextures) */
+void gsReplaceSetEnabled(int on)
+{
+    enabled = on && (nreps > 0);
+    pcFontInkHdKnown = enabled && font_measured;
 }

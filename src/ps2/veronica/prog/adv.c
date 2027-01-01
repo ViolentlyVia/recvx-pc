@@ -18,6 +18,12 @@
 #include "../../../ps2/veronica/prog/vibman.h"
 #include "../../../ps2/veronica/prog/main.h"
 
+#ifdef TARGET_PC
+#include "../../../../pc/include/pc_ui.h"
+
+#define PC_TITLE_LEFT 20.0f       /* the title menu, under the logo's left edge */
+#endif
+
 //#include <string.h>
 
 SYSLOAD_SCREEN SysLoad;
@@ -1601,6 +1607,59 @@ void DisplayTitleBg()
 #endif
     AdvDwawOnePictureEx(0, 0xFFFFFFFF); 
 
+#ifdef TARGET_PC
+    /* PC: widescreen: the picture's outermost columns go on into the side areas and fade out there,
+     * instead of ending in a hard edge */
+    if (pcUiSide() > 1.0f)
+    {
+        extern int pcWide2DUnclipped;
+        extern int gsReplaceEnabled(void);
+        float side = pcUiSide();
+        /* the pack's picture ends in plain sky, which can be stretched; the original has lamps and stone
+         * at its edges, which are mirrored */
+        int mirror = !gsReplaceEnabled();
+
+        njTextureFilterMode(1);
+
+        pcWide2DUnclipped = 1;
+
+        SetQuadPos(-side - 2.0f, 0, side + 4.0f, 481.0f, qp);
+        SetQuadUv2(mirror ? side + 4.0f : 1.0f, 0, mirror ? -(side + 4.0f) : 5.0f, 481.0f, 0, qp);
+        AdvEasyDrawTexture(0, 0xFFFFFFFF, qp, 0.02f, 0);
+
+        SetQuadPos(639.0f, 0, side + 4.0f, 481.0f, qp);
+        SetQuadUv2(mirror ? 639.0f : 634.0f, 0, mirror ? -(side + 4.0f) : 5.0f, 481.0f, 0, qp);
+        AdvEasyDrawTexture(0, 0xFFFFFFFF, qp, 0.02f, 0);
+
+        pcWide2DUnclipped = 0;
+
+        njTextureFilterMode(0);
+
+        /* mirrored, the picture's logo would come round again further out */
+        if (mirror && (side > 72.0f))
+        {
+            pcUiRect(-side - 2.0f, -2.0f, -70.0f, 482.0f, 0.03f, 0xFF000000);
+            pcUiRect(710.0f, -2.0f, 642.0f + side, 482.0f, 0.03f, 0xFF000000);
+            side = 68.0f;
+        }
+
+        pcUiShade(-side - 2.0f, -2.0f, 24.0f, 482.0f, 0.03f, 0xFF000000, 0, 0);
+        pcUiShade(616.0f, -2.0f, 642.0f + side, 482.0f, 0.03f, 0, 0xFF000000, 0);
+    }
+
+    /* PC: the copyright lines are small and at the right, out of the way of the menu's help */
+    SetQuadPos(290.0f, 436.0f, 352.0f * 0.55f, 54.0f * 0.55f, qp);
+    SetQuadUv2(0.0f, 460.0f, 352.0f, 54.0f, 1, qp);
+
+    AdvEasyDrawTextureS(1, 0xFFFFFFFF, qp, 0.15f, 1, 192);
+
+    SetQuadPos(290.0f + (328.0f * 0.55f), 436.0f + (22.0f * 0.55f), 240.0f * 0.55f, 32.0f * 0.55f, qp);
+    SetQuadUv2(272.0f, 432.0f, 240.0f, 32.0f, 1, qp);
+
+    AdvEasyDrawTextureS(1, 0xFFFFFFFF, qp, 0.15f, 1, 192);
+    return;
+#endif
+
     SetQuadPos(20.0f, 396.0f, 352.0f, 54.0f, qp); 
     SetQuadUv2(0.0f, 460.0f, 352.0f, 54.0f, 1, qp); 
     
@@ -1613,11 +1672,42 @@ void DisplayTitleBg()
 } 
 
 // 97.75% matching
+#ifdef TARGET_PC
+/* the picture a little darker under the menu's words, from below the logo on */
+static void pc_title_shade(float rate)
+{
+    extern int gsReplaceEnabled(void);
+    float side = pcUiSide();
+    /* the original picture has a face there; the pack's is nearly black already */
+    unsigned int c = pcUiFade(gsReplaceEnabled() ? 0xB0000000 : 0xC8000000, rate);
+    float mid = gsReplaceEnabled() ? -side - 2.0f : 190.0f;
+
+    if (mid > 0.0f)
+    {
+        pcUiQuad(-side - 2.0f, 214.0f, mid, 262.0f, 0.30f, 0, c, 0, c);
+        pcUiQuad(-side - 2.0f, 262.0f, mid, 482.0f, 0.30f, c, c, c, c);
+    }
+
+    pcUiQuad(mid, 214.0f, 330.0f, 262.0f, 0.30f, 0, c, 0, 0);
+    pcUiQuad(mid, 262.0f, 330.0f, 482.0f, 0.30f, c, c, 0, 0);
+}
+#endif
+
 void DisplayPressStartPlate(float FadeRate)
 { 
     QUAD* qp; 
     float temp; // not from the debugging symbols
 
+#ifdef TARGET_PC
+    pc_title_shade(1.0f);
+    pcUiText(PC_TITLE_LEFT, 262.0f, 0.82f, "PRESS START", pcUiFade(UI_WHITE, (FadeRate - 64.0f) / 191.0f), UI_ALIGN_LEFT);
+    pcUiHints(PC_TITLE_LEFT, 452.0f, "Start: start", 1.0f);
+
+    AdvEasySetTextureList(0);
+
+    DisplayTitleBg();
+    return;
+#endif
     qp = &Qtex[1]; 
 
     DisplayTitleBg();
@@ -1633,8 +1723,9 @@ void DisplayPressStartPlate(float FadeRate)
 #ifdef TARGET_PC
 #include "../../../../pc/include/pc_rando_menu.h"
 
-/* PC: RANDOMIZER in the title menu, its command (0 load, 1 new, 2 option, 3 battle game) */
+/* PC: more commands of the title menu (0 load, 1 new, 2 option, 3 battle game) */
 #define PC_CMD_RANDOM 4
+#define PC_CMD_QUIT   5
 
 static void pc_title_menu(int Cursor, int CursorMax, float FadeRate, int Flag);
 #endif
@@ -1651,7 +1742,7 @@ void DisplayGameModePlate(int Cursor, int CursorMax, float FadeRate, int Flag)
     float VDef[2][4] = { { 64.0f, 96.0f, 128.0f, 224.0f }, { 64.0f, 96.0f, 224.0f, 128.0f } }; 
 
 #ifdef TARGET_PC
-    /* PC: our own menu, in the style of the randomizer's pages */
+    /* PC: our own menu */
     pc_title_menu(Cursor, CursorMax, FadeRate, Flag);
     return;
 #endif
@@ -2053,6 +2144,13 @@ int CheckButton(int Level, int Flag, int MaxFlag)
                 ap->NextMode = 20;
                 ap->Mode = 10;
                 break;
+            case PC_CMD_QUIT:
+                CallSystemSe(0, 3);
+
+                RequestAdvFade(3, GetSamurai(50));
+
+                ap->Mode = 25;
+                break;
 #endif
             }
             
@@ -2091,7 +2189,12 @@ int CheckStartButton()
 
     temp = (ADV_WORK*)&AdvWork;
         
+#ifdef TARGET_PC
+    /* PC: OK too */
+    if ((Pad[temp->PortId].press & (0x800 | AdvGetOkButton())))
+#else
     if ((Pad[temp->PortId].press & 0x800))
+#endif
     { 
         CallSystemSeBasic(3, 0, 0); 
         
@@ -2225,7 +2328,18 @@ int Adv_BioCvTitle()
         }
  
 #ifdef TARGET_PC
-        /* PC: RANDOMIZER after NEW GAME */
+        /* PC: NEW GAME first, RANDOMIZER after LOAD GAME, QUIT last. The cursor starts on LOAD GAME
+         * when there is something to load */
+        ap->ModeCommandId[0] = 1;
+        ap->ModeCommandId[1] = 0;
+
+        if (ap->Cursor[0] == 0)
+        {
+            extern int pcHaveSaves(void);
+
+            ap->Cursor[0] = (pcHaveSaves() != 0);
+        }
+
         if (pcRandoMenuAvailable())
         {
             for (i = ap->CursorMax[0]; i > 2; i--)
@@ -2241,6 +2355,9 @@ int Adv_BioCvTitle()
                 ap->Cursor[0]++;
             }
         }
+
+        ap->ModeCommandId[ap->CursorMax[0]] = PC_CMD_QUIT;
+        ap->CursorMax[0]++;
 
         /* the menu is written with the game's font, loaded first as the options do */
         ap->Mode = 22;
@@ -2411,16 +2528,25 @@ int Adv_BioCvTitle()
         
         McPrevResult = 0; 
 
+#ifndef TARGET_PC
         if ((ap->Cursor[0] == 0) && (FindFirstVmDrive() < 0))
         { 
             ap->Cursor[0] = 1;
         } 
+#endif
         
         FadeInPlate(9); 
         
         DisplayGameModePlate(ap->Cursor[0], ap->CursorMax[0], ap->FlushCount, 1); 
         break; 
     case 9:
+#ifdef TARGET_PC
+        /* PC: the saves folder is always there: no memory cards to look for */
+        CheckButton(0, 1, 1);
+
+        DisplayGameModePlate(ap->Cursor[0], ap->CursorMax[0], ap->FlushCount, 0);
+        break;
+#endif
         if (ulFrame == 0) 
         { 
             McCrntResult = CheckMcSelectPortInfoState(0); 
@@ -2484,6 +2610,20 @@ int Adv_BioCvTitle()
         FadeOutPlate(); 
         break; 
 #ifdef TARGET_PC
+    case 25:
+        /* PC: QUIT, when the picture has faded out */
+        if (CheckAdvFade() == 0)
+        {
+            extern void pcVideoQuit(void);
+
+            pcVideoQuit();
+        }
+        else
+        {
+            DisplayTitleBg();
+        }
+
+        break;
     case 20:
         FadeInPlate(21);
 
@@ -2711,31 +2851,6 @@ void DisplayOptionScrollPlate(float PosX, float PosY)
 
     njTextureFilterMode(1); 
     
-#ifdef TARGET_PC
-    {
-        /* PC: in widescreen the film strips run across the whole width: the set is drawn again on
-         * either side, into the side areas (the 4:3 edge cut the scrolling tiles off unevenly) */
-        extern float pcVideoWideScale(void);
-        extern int pcWide2DUnclipped;
-        int k, copies = (pcVideoWideScale() < 1.0f) ? 1 : 0;
-
-        pcWide2DUnclipped = copies;
-
-        for (k = -copies; k <= copies; k++)
-        {
-            for (i = 0; i < 6; i++)
-            {
-                SetQuadPos(PosX + (k * 672.0f) + (i * 112.0f), PosY, 114.0f, 80.0f, qp);
-                SetQuadUv2(400.0f, 80.0f * i, 114.0f, 80.0f, 2, qp);
-
-                /* below the pages' panel */
-                AdvEasyDrawTexture(2, -1, qp, (0.01f * i) + 0.12f, 0);
-            }
-        }
-
-        pcWide2DUnclipped = 0;
-    }
-#else
     for (i = 0; i < 6; i++)
     { 
         SetQuadPos(PosX + (i * 112.0f), PosY, 114.0f, 80.0f, qp); 
@@ -2743,7 +2858,6 @@ void DisplayOptionScrollPlate(float PosX, float PosY)
         
         AdvEasyDrawTexture(2, -1, qp, (0.01f * i) + 0.92f, 0); 
     } 
-#endif
     
     njTextureFilterMode(0); 
 } 
@@ -2760,19 +2874,47 @@ void DisplayOptionBg(int Level, int Flag)
 
     qp = &Qtex[2];
 
+#ifdef TARGET_PC
+    /* PC: the picture alone, over the whole screen and dark, without the film strips */
+    if (Level == 0)
+    {
+        extern int pcWide2DUnclipped;
+        float side = pcUiSide(), half = 540.0f, left = 320.0f - half;
+
+        /* wider than twice its height: its left and right are off the screen, more so at 4:3 */
+        if (side + 320.0f > half)
+        {
+            half = side + 322.0f;
+            left = 320.0f - half;
+        }
+
+        njTextureFilterMode(1);
+
+        pcWide2DUnclipped = 1;
+
+        /* the halves meet inside their pictures: the outermost columns are dark */
+        SetQuadPos(left, 0, half + 1.0f, 482.0f, qp);
+        SetQuadUv2(24.0f, 0, 296.0f, 256.0f, 2, qp);
+        AdvEasyDrawTexture(2, 0xFF7F7F7F, qp, 0.01f, 0);
+
+        SetQuadPos(320.0f, 0, half + 1.0f, 482.0f, qp);
+        SetQuadUv2(1.0f, 256.0f, 297.0f, 256.0f, 2, qp);
+        AdvEasyDrawTexture(2, 0xFF7F7F7F, qp, 0.01f, 0);
+
+        pcWide2DUnclipped = 0;
+
+        njTextureFilterMode(0);
+        return;
+    }
+#endif
+
     switch (Level) 
     {
     case 0:
     case 1:
         break;
-#ifdef TARGET_PC
-    case 2:   /* PC: SCREEN SETUP is a settings page on the OPTION background */
-        break;
-#endif
     case -1:
-#ifndef TARGET_PC
     case 2:
-#endif
     case 3:
         return;
     }
@@ -2822,227 +2964,38 @@ void DisplayOptionBg(int Level, int Flag)
 
 // 99.65% matching
 #ifdef TARGET_PC
-/* PC: KEY CONFIG and SCREEN SETUP open the PC settings pages (pc_options.c): key and controller
- * bindings, and the display settings, in the game's font over the OPTION background */
-extern float FontScaleY, FontScaleCR;
-void bhDispFontEx(NJS_POINT2* pos, int code, unsigned int argb, float pri);   /* no prototype in message.h */
-void pcOptOpen(int page);
-int pcOptRows(int page);
-int pcOptBackRow(int page);
-const char* pcOptLabel(int page, int row);
-const char* pcOptValue(int page, int row, int col);
-void pcOptChange(int page, int row, int dir);
-void pcOptActivate(int page, int row, int col);
+/* PC: the menus are our own, all in the look of pc_ui.c. Settings: pc_options.c */
+void pcOptOpen(int tab);
+const char* pcOptTab(int tab);
+int pcOptRows(int tab);
+int pcOptGap(int tab, int row);
+const char* pcOptLabel(int tab, int row);
+int pcOptTwoValues(int tab, int row);
+const char* pcOptValue(int tab, int row, int col);
+float pcOptSlider(int tab, int row);
+int pcOptDimmed(int tab, int row);
+int pcOptChange(int tab, int row, int dir);
+int pcOptActivate(int tab, int row, int col);
 int pcOptBusy(void);
-const char* pcOptHelp(int page, int row);
-const char* pcOptHint(int page, int row);
+const char* pcOptHelp(int tab, int row);
+const char* pcOptHint(int tab, int row);
 
-#define PC_OPT_DIM    0x9FB8B8B0
-#define PC_OPT_LIT    0xDFFFFFFF
-#define PC_OPT_HALF   0xBFD8D8D8
-
-/* where a letter starts in its cell of the font and how wide it is, from '!' on: the game's own
- * widths (FontSz) are coarse, which spaces a word unevenly. A texture pack's letters are measured
- * when they are loaded (gs_replace.c) */
-typedef float PC_INK[2];
-extern PC_INK pcFontInkHd[94];
-extern int pcFontInkHdKnown;
-extern float pcFontInkHdDrop;
-static PC_INK pc_font_ink_sd[94] = {
-    { 4, 4 }, { 2, 10 }, { 1, 26 }, { 3, 22 }, { 3, 23 }, { 3, 22 }, { 2, 5 }, { 4, 7 }, { 3, 7 }, { 2, 24 },
-    { 3, 15 }, { 2, 5 }, { 2, 16 }, { 2, 5 }, { 3, 22 }, { 3, 13 }, { 6, 7 }, { 3, 13 }, { 5, 11 }, { 3, 13 },
-    { 5, 11 }, { 4, 12 }, { 4, 12 }, { 3, 13 }, { 4, 12 }, { 4, 5 }, { 4, 5 }, { 11, 8 }, { 6, 16 }, { 1, 25 },
-    { 4, 12 }, { 2, 25 }, { 2, 19 }, { 2, 19 }, { 3, 17 }, { 2, 19 }, { 3, 17 }, { 4, 15 }, { 2, 19 }, { 3, 19 },
-    { 3, 9 }, { 2, 13 }, { 2, 21 }, { 2, 16 }, { 2, 23 }, { 3, 20 }, { 2, 19 }, { 2, 17 }, { 2, 19 }, { 2, 18 },
-    { 2, 15 }, { 2, 16 }, { 2, 19 }, { 2, 18 }, { 1, 26 }, { 2, 19 }, { 2, 19 }, { 2, 15 }, { 2, 10 }, { 8, 13 },
-    { 2, 10 }, { 11, 6 }, { 2, 16 }, { 0, 14 }, { 1, 13 }, { 2, 12 }, { 1, 9 }, { 1, 13 }, { 1, 12 }, { 3, 10 },
-    { 1, 15 }, { 1, 15 }, { 1, 7 }, { 2, 8 }, { 1, 15 }, { 1, 7 }, { 1, 21 }, { 1, 15 }, { 1, 13 }, { 2, 12 },
-    { 1, 12 }, { 2, 10 }, { 3, 9 }, { 1, 9 }, { 1, 15 }, { 1, 13 }, { 1, 18 }, { 1, 13 }, { 2, 13 }, { 1, 11 },
-    { 7, 14 }, { 5, 17 }, { 4, 20 }, { 4, 22 }
-};
-#define PC_FONT_INK   (pcFontInkHdKnown ? pcFontInkHd : pc_font_ink_sd)
-
-static float pc_text_space = 3.0f;   /* between two letters */
-
-static float pc_opt_advance(unsigned char c)
-{
-    if ((c <= ' ') || (c > '~'))
-    {
-        return (8.0f + pc_text_space) * FontScaleX;
-    }
-
-    return FontScaleX * (PC_FONT_INK[c - '!'][1] + pc_text_space);
-}
-
-static float pc_text_width(const char* s)
-{
-    float w = -pc_text_space * FontScaleX;
-
-    for (; *s != 0; s++)
-    {
-        w += pc_opt_advance((unsigned char)*s);
-    }
-
-    return w;
-}
-
-/* plain ASCII in the game's font, letter by letter; right: x is where the text ends; x < 0:
- * centred */
-static void pc_opt_text(float x, float y, const char* s, unsigned int argb, int right)
-{
-    NJS_POINT2 pos;
-    const char* p;
-    float w = pc_text_width(s);
-
-    if (x < 0)
-    {
-        x = 320.0f - (w / 2.0f);
-    }
-    else if (right)
-    {
-        x -= w;
-    }
-
-    for (p = s; *p != 0; p++)
-    {
-        unsigned char c = (unsigned char)*p;
-
-        if ((c > ' ') && (c <= '~'))
-        {
-            pos.x = x - (PC_FONT_INK[c - '!'][0] * FontScaleX);
-            pos.y = y - (pcFontInkHdDrop * FontScaleY);
-
-            bhDispFontEx(&pos, c - 0x20, argb, -1.0f);
-        }
-
-        x += pc_opt_advance(c);
-    }
-}
-
-/* RANDOMIZER (pc_rando_menu.c): a dark panel over the title picture, thin lines, the chosen row in
- * a box with its value between arrows, and what it means below */
-#define PC_RM_LINE    0xFF9A917C
-#define PC_RM_RED     0xFFB01818
-
-static void pc_rm_rect(float x0, float y0, float x1, float y1, float z, unsigned int color)
-{
-    NJS_POLYGON_VTX p[4];
-
-    p[0].x = p[1].x = x0;
-    p[2].x = p[3].x = x1;
-    p[0].y = p[2].y = y0;
-    p[1].y = p[3].y = y1;
-    p[0].z = p[1].z = p[2].z = p[3].z = z;
-    p[0].col = p[1].col = p[2].col = p[3].col = color;
-
-    njDrawPolygon(p, 4, 1);
-}
-
-static void pc_rm_frame(float x0, float y0, float x1, float y1, float z, unsigned int color)
-{
-    pc_rm_rect(x0, y0, x1, y0 + 1.0f, z, color);
-    pc_rm_rect(x0, y1 - 1.0f, x1, y1, z, color);
-    pc_rm_rect(x0, y0, x0 + 1.4f, y1, z, color);   /* the 640 wide picture is squeezed to 4:3 or less */
-    pc_rm_rect(x1 - 1.4f, y0, x1, y1, z, color);
-}
-
-/* an arrow head pointing left (dir -1) or right (1), its tip at x */
-static void pc_rm_arrow(float x, float y, int dir, float z, unsigned int color)
-{
-    NJS_POLYGON_VTX p[4];
-
-    p[0].x = x;
-    p[1].x = p[2].x = p[3].x = x - (7.0f * dir);
-    p[0].y = y;
-    p[1].y = y - 5.0f;
-    p[2].y = p[3].y = y + 5.0f;
-    p[0].z = p[1].z = p[2].z = p[3].z = z;
-    p[0].col = p[1].col = p[2].col = p[3].col = color;
-
-    njDrawPolygon(p, 4, 1);
-}
-
-#define PC_RM_TOP     106.0f
-#define PC_RM_STEP    24.0f
-#define PC_RM_SPACE   8.0f
-
-/* the panel all pages have, with the page's name */
-static void pc_panel(const char* title)
-{
-    pc_rm_rect(64.0f, 58.0f, 576.0f, 438.0f, 0.6f, 0xEA060505);
-    pc_rm_frame(64.0f, 58.0f, 576.0f, 438.0f, 0.61f, PC_RM_LINE);
-    pc_rm_rect(84.0f, 94.0f, 556.0f, 96.0f, 0.61f, PC_RM_RED);
-
-    bhFontScaleSet(0.9f, 0.9f, 1.0f);
-    pc_opt_text(84.0f, 66.0f, title, PC_OPT_LIT, 0);
-}
-
-/* and at its bottom what the chosen row means, and the buttons */
-static void pc_panel_foot(const char* help, const char* hint)
-{
-    pc_rm_rect(84.0f, 392.0f, 556.0f, 393.0f, 0.61f, PC_RM_LINE);
-    bhFontScaleSet(0.55f, 0.55f, 1.0f);
-    pc_opt_text(-1.0f, 398.0f, help, PC_OPT_HALF, 0);
-    bhFontScaleSet(0.5f, 0.5f, 1.0f);
-    pc_opt_text(-1.0f, 417.0f, hint, PC_OPT_DIM, 0);
-}
-
-/* the box around the chosen row */
-static void pc_row_box(float y)
-{
-    pc_rm_rect(84.0f, y - 3.0f, 556.0f, y + 20.0f, 0.62f, 0x90401010);
-    pc_rm_rect(84.0f, y - 3.0f, 88.0f, y + 20.0f, 0.64f, PC_RM_RED);
-    pc_rm_frame(84.0f, y - 3.0f, 556.0f, y + 20.0f, 0.63f, PC_RM_LINE);
-}
-
-/* from: the part above, seen: the part shown, of 1; none when all is shown */
-static void pc_scroll_bar(float y, float h, float from, float seen)
-{
-    if (seen < 1.0f)
-    {
-        pc_rm_rect(564.0f, y, 566.0f, y + h, 0.62f, 0xFF3A3630);
-        pc_rm_rect(563.0f, y + (from * h), 567.0f, y + ((from + seen) * h), 0.63f, PC_RM_LINE);
-    }
-}
-
-/* a row of a settings page, its value (if any) between arrows when it is the chosen one */
-static void pc_opt_row(float y, const char* label, const char* value, int chosen, int dimmed)
-{
-    unsigned int c = dimmed ? 0x4F8F8F8F : chosen ? PC_OPT_LIT : PC_OPT_DIM;
-
-    bhFontScaleSet(0.65f, 0.65f, 1.0f);
-
-    if (chosen)
-    {
-        pc_row_box(y);
-
-        if (value[0] != 0)
-        {
-            pc_rm_arrow(508.0f - pc_text_width(value), y + 8.5f, -1, 0.64f, 0xFFE0D8C0);
-            pc_rm_arrow(544.0f, y + 8.5f, 1, 0.64f, 0xFFE0D8C0);
-        }
-    }
-
-    pc_opt_text(100.0f, y, label, c, 0);
-
-    if (value[0] != 0)
-    {
-        pc_opt_text(526.0f, y, value, c, 1);
-    }
-}
+#define PC_ROW_TOP    80.0f       /* the first row of a page */
+#define PC_ROW_SPACE  9.0f        /* between groups of rows */
+#define PC_ROW_END    404.0f      /* rows end above the help line */
 
 /* how far down row r is, from the page's row top */
 static float pc_rm_row_y(int top, int r)
 {
-    float y = PC_RM_TOP;
+    float y = PC_ROW_TOP;
     int i;
 
     for (i = top; i <= r; i++)
     {
         if (pcRmShown(i))
         {
-            y += ((i > top) && pcRmGap(i)) ? PC_RM_SPACE : 0.0f;
-            y += (i < r) ? PC_RM_STEP : 0.0f;
+            y += ((i > top) && pcRmGap(i)) ? PC_ROW_SPACE : 0.0f;
+            y += (i < r) ? UI_ROW : 0.0f;
         }
     }
 
@@ -3053,7 +3006,7 @@ static void pc_rm_list(void)
 {
     static int top;
     int rows = pcRmRows(), row = pcRmRow(), first, last = 0, i;
-    float bottom = 390.0f, x, y, share;
+    float bottom = PC_ROW_END, x, y, share;
     unsigned int color;
 
     for (first = 0; !pcRmShown(first); first++)
@@ -3069,11 +3022,11 @@ static void pc_rm_list(void)
     }
 
     /* what the mix is made of */
-    for (i = 0, x = 84.0f; pcRmBar(i, &share, &color); i++)
+    for (i = 0, x = UI_LEFT; pcRmBar(i, &share, &color); i++)
     {
-        bottom = 374.0f;
-        pc_rm_rect(x, 380.0f, x + (472.0f * share), 387.0f, 0.62f, color);
-        x += 472.0f * share;
+        bottom = PC_ROW_END - 16.0f;
+        pcUiRect(x, 394.0f, x + ((UI_RIGHT - UI_LEFT) * share), 401.0f, UI_Z_MARK, color);
+        x += (UI_RIGHT - UI_LEFT) * share;
     }
 
     /* a long page scrolls with the chosen row, its neighbour in sight */
@@ -3087,21 +3040,21 @@ static void pc_rm_list(void)
         top--;
     }
 
-    while (pc_rm_row_y(top, (row < last) ? row + 1 : row) + PC_RM_STEP - 4.0f > bottom)
+    while ((top < last) && (pc_rm_row_y(top, (row < last) ? row + 1 : row) + UI_ROW - 4.0f > bottom))
     {
         top++;
     }
 
-    while ((top > first) && (pc_rm_row_y(top - 1, last) + PC_RM_STEP - 4.0f <= bottom))
+    while ((top > first) && (pc_rm_row_y(top - 1, last) + UI_ROW - 4.0f <= bottom))
     {
         top--;
     }
 
     for (i = top; i <= last; i++)
     {
-        const char* value;
         unsigned int c;
         float slider;
+        int dimmed;
 
         if (!pcRmShown(i))
         {
@@ -3110,109 +3063,92 @@ static void pc_rm_list(void)
 
         y = pc_rm_row_y(top, i);
 
-        if (y + PC_RM_STEP - 4.0f > bottom)
+        if (y + UI_ROW - 4.0f > bottom)
         {
             break;
         }
 
-        value = pcRmValue(i);
         slider = pcRmSlider(i);
-        c = pcRmDimmed(i) ? ((i == row) ? PC_OPT_DIM : 0x4F8F8F8F) : (i == row) ? PC_OPT_LIT : PC_OPT_DIM;
+        dimmed = pcRmDimmed(i);
+        c = dimmed ? ((i == row) ? UI_DIM : UI_OFF) : (i == row) ? UI_WHITE : UI_TEXT;
 
         if (i == row)
         {
-            pc_row_box(y);
+            pcUiRowMark(UI_LEFT, UI_RIGHT, y - 4.0f, UI_ROW - 2.0f, 1.0f);
 
             if (pcRmArrows(i))
             {
-                pc_rm_arrow((slider >= 0.0f) ? 300.0f : 368.0f, y + 8.5f, -1, 0.64f, 0xFFE0D8C0);
-                pc_rm_arrow(544.0f, y + 8.5f, 1, 0.64f, 0xFFE0D8C0);
+                pcUiArrow((slider >= 0.0f) ? 318.0f : UI_RIGHT - 30.0f - pcUiTextWidth(0.64f, pcRmValue(i)), y + 7.5f, -1,
+                          UI_Z_TOP, UI_WHITE);
+                pcUiArrow(UI_RIGHT - 6.0f, y + 7.5f, 1, UI_Z_TOP, UI_WHITE);
             }
         }
 
         if (slider >= 0.0f)
         {
-            unsigned int alpha = pcRmDimmed(i) ? 0x50000000 : 0xFF000000;
-
-            x = 316.0f + (124.0f * slider);
-            pc_rm_rect(316.0f, y + 7.5f, 440.0f, y + 9.5f, 0.64f, alpha | 0x5A554A);
-            pc_rm_rect(316.0f, y + 7.0f, x, y + 10.0f, 0.65f, alpha | (PC_RM_RED & 0xFFFFFF));
-            pc_rm_rect(x - 3.0f, y + 2.0f, x + 3.0f, y + 15.0f, 0.66f, alpha | ((i == row) ? 0xE0D8C0 : 0x9A917C));
+            pcUiSlider(y, slider, i == row, dimmed);
         }
 
         /* its colour in the bar */
-        if (((color = pcRmColor(i)) != 0) && !pcRmDimmed(i))
+        color = pcRmColor(i);
+
+        if ((color != 0) && !dimmed)
         {
-            pc_rm_rect(94.0f, y + 2.0f, 98.0f, y + 15.0f, 0.64f, color);
+            pcUiRect(UI_LEFT + 10.0f, y + 1.0f, UI_LEFT + 14.0f, y + 14.0f, UI_Z_TOP, color);
         }
 
-        bhFontScaleSet(0.65f, 0.65f, 1.0f);
-        pc_opt_text((pcRmColor(i) != 0) ? 106.0f : 100.0f, y, pcRmLabel(i), c, 0);
-        pc_opt_text(526.0f, y, value, c, 1);
+        pcUiText(UI_LEFT + ((color != 0) ? 22.0f : 14.0f), y, 0.64f, pcRmLabel(i), c, UI_ALIGN_LEFT);
+        pcUiText(UI_RIGHT - 20.0f, y, 0.64f, pcRmValue(i), c, UI_ALIGN_RIGHT);
     }
 
     /* more above or below: a scroll bar */
     if ((top > first) || (i <= last))
     {
-        float all = pc_rm_row_y(first, last) + PC_RM_STEP - PC_RM_TOP, seen = bottom - PC_RM_TOP;
+        float all = pc_rm_row_y(first, last) + UI_ROW - PC_ROW_TOP, seen = bottom - PC_ROW_TOP;
 
-        pc_scroll_bar(103.0f, seen, (pc_rm_row_y(first, top) - PC_RM_TOP) / all, seen / all);
+        pcUiScrollBar(PC_ROW_TOP - 4.0f, seen, (pc_rm_row_y(first, top) - PC_ROW_TOP) / all, (seen < all) ? seen / all : 0.99f);
     }
 }
 
-static unsigned int pc_fade(unsigned int argb, float rate)
-{
-    return (argb & 0xFFFFFF) | ((unsigned int)((argb >> 24) * rate) << 24);
-}
+#define PC_TM_TOP     246.0f
 
-#define PC_TM_LEFT    78.0f
-#define PC_TM_RIGHT   302.0f
-#define PC_TM_TOP     268.0f
-#define PC_TM_DIM     0x9FC0C0B8
-
-/* the title menu, where the original one is: a panel, and a box that slides to the chosen row */
+/* the title menu: words under the logo, a red mark that slides to the chosen one, and what it does */
 static void pc_title_menu(int Cursor, int CursorMax, float FadeRate, int Flag)
 {
-    static const char* const names[] = { "LOAD GAME", "NEW GAME", "OPTION", "BATTLE GAME", "RANDOMIZER" };
-    static float box = -1.0f;
+    static const struct { const char* name; const char* help; } items[] = {
+        { "LOAD GAME", "Go on from a typewriter." }, { "NEW GAME", "Start from the beginning." },
+        { "OPTIONS", "Display, sound and controls." }, { "BATTLE GAME", "Fight against the clock." },
+        { "RANDOMIZER", "The story, mixed up." }, { "QUIT", "Back to the desktop." },
+    };
+    static float mark = -1.0f;
     ADV_WORK* ap = (ADV_WORK*)&AdvWork;
-    float scale_x = FontScaleX, scale_y = FontScaleY, scale_cr = FontScaleCR, space = pc_text_space;
-    float step = (CursorMax > 4) ? 23.0f : 28.0f;   /* above the copyright line */
-    float rate = (Flag == 0) ? 1.0f : (FadeRate / 255.0f), to = PC_TM_TOP + 6.0f + (step * Cursor);
-    float bottom = PC_TM_TOP + 11.0f + (step * CursorMax), middle = (PC_TM_LEFT + PC_TM_RIGHT) / 2.0f;
+    float step = (CursorMax > 5) ? 24.0f : 28.0f, to = PC_TM_TOP + (step * Cursor);
+    float rate = (Flag == 0) ? 1.0f : (FadeRate / 255.0f);
     int i;
 
-    rate = (rate < 0.0f) ? 0.0f : (rate > 1.0f) ? 1.0f : rate;
-
-    if ((Flag != 0) || (box < 0.0f) || (fabsf(to - box) < 0.5f))
+    if ((Flag != 0) || (mark < 0.0f) || (fabsf(to - mark) < 0.5f))
     {
-        box = to;
+        mark = to;
     }
     else
     {
-        box += (to - box) * 0.45f;
+        mark += (to - mark) * 0.45f;
     }
 
-    pc_rm_rect(PC_TM_LEFT, PC_TM_TOP, PC_TM_RIGHT, bottom, 0.6f, pc_fade(0xD8060505, rate));
-    pc_rm_frame(PC_TM_LEFT, PC_TM_TOP, PC_TM_RIGHT, bottom, 0.61f, pc_fade(PC_RM_LINE, rate));
+    /* the picture a little darker under the words */
+    pc_title_shade(rate);
 
-    pc_rm_rect(PC_TM_LEFT + 7.0f, box, PC_TM_RIGHT - 7.0f, box + step - 1.0f, 0.62f, pc_fade(0xA0501010, rate));
-    pc_rm_frame(PC_TM_LEFT + 7.0f, box, PC_TM_RIGHT - 7.0f, box + step - 1.0f, 0.63f, pc_fade(PC_RM_LINE, rate));
-    pc_rm_rect(PC_TM_LEFT + 7.0f, box, PC_TM_LEFT + 11.0f, box + step - 1.0f, 0.64f, pc_fade(PC_RM_RED, rate));
-
-    bhFontScaleSet(0.76f, 0.76f, 1.0f);
-    pc_text_space = 4.5f;
+    pcUiShade(PC_TITLE_LEFT, mark, 270.0f, mark + step - 3.0f, UI_Z_BOX, pcUiFade(0xD0701414, rate), 0x00701414, 0);
+    pcUiRect(PC_TITLE_LEFT, mark, PC_TITLE_LEFT + 4.0f, mark + step - 3.0f, UI_Z_TOP, pcUiFade(UI_RED, rate));
 
     for (i = 0; i < CursorMax; i++)
     {
-        const char* name = names[(int)ap->ModeCommandId[i]];
-
-        pc_opt_text(middle - (pc_text_width(name) / 2.0f), PC_TM_TOP + 6.0f + ((step - 18.5f) / 2.0f) + (step * i), name,
-                    pc_fade((i == Cursor) ? PC_OPT_LIT : PC_TM_DIM, rate), 0);
+        pcUiText(PC_TITLE_LEFT + 16.0f, PC_TM_TOP + (step * i) + ((step - 20.0f) / 2.0f), 0.82f, items[(int)ap->ModeCommandId[i]].name,
+                 pcUiFade((i == Cursor) ? UI_WHITE : UI_TEXT, rate), UI_ALIGN_LEFT);
     }
 
-    pc_text_space = space;
-    bhFontScaleSet(scale_x, scale_y, scale_cr);
+    pcUiText(PC_TITLE_LEFT, 430.0f, 0.56f, items[(int)ap->ModeCommandId[Cursor]].help, pcUiFade(UI_TEXT, rate), UI_ALIGN_LEFT);
+    pcUiHints(PC_TITLE_LEFT, 452.0f, "OK: select   Cancel: back", rate);
 
     /* the font set its own texture list */
     AdvEasySetTextureList(0);
@@ -3228,7 +3164,6 @@ static int pc_random_page(int PortId, int Flag)
     static const struct { int mask; int button; } keys[] = {
         { 0x1000, RM_UP }, { 0x4000, RM_DOWN }, { 0x8000, RM_LEFT }, { 0x2000, RM_RIGHT },
     };
-    float scale_x = FontScaleX, scale_y = FontScaleY, scale_cr = FontScaleCR;
     int state = pcRmState(), button = -1, i;
 
     CheckAdvScreenSaverStopKey(PortId);
@@ -3262,49 +3197,35 @@ static int pc_random_page(int PortId, int Flag)
         state = pcRmState();
     }
 
-    pc_panel(pcRmTitle());
+    pcUiDarken(0xDC060505);
+    pcUiTitle(pcRmTitle());
 
     if ((state == RM_PAGE) || (state == RM_CLOSED))
     {
         pc_rm_list();
-        pc_panel_foot(pcRmHelp(), pcRmHint());
+        pcUiFoot(pcRmHelp(), pcRmHint());
     }
     else if (state == RM_CONFIRM)
     {
-        float x = pcRmYes() ? 200.0f : 350.0f;
-
-        bhFontScaleSet(0.8f, 0.8f, 1.0f);
-        pc_opt_text(-1.0f, 180.0f, pcRmQuestion(0), PC_OPT_LIT, 0);
-        bhFontScaleSet(0.55f, 0.55f, 1.0f);
-        pc_opt_text(-1.0f, 220.0f, pcRmQuestion(1), PC_OPT_HALF, 0);
-
-        pc_rm_rect(x, 272.0f, x + 90.0f, 300.0f, 0.62f, 0x90401010);
-        pc_rm_frame(x, 272.0f, x + 90.0f, 300.0f, 0.63f, PC_RM_LINE);
-        bhFontScaleSet(0.75f, 0.75f, 1.0f);
-        pc_opt_text(222.0f, 277.0f, "YES", pcRmYes() ? PC_OPT_LIT : PC_OPT_DIM, 0);
-        pc_opt_text(380.0f, 277.0f, "NO", pcRmYes() ? PC_OPT_DIM : PC_OPT_LIT, 0);
+        pcUiDialog(pcRmQuestion(0), pcRmQuestion(1), 1, !pcRmYes());
+        pcUiFoot("", "OK: select   Cancel: back");
     }
     else
     {
         char text[32];
 
-        bhFontScaleSet(0.8f, 0.8f, 1.0f);
-        pc_opt_text(-1.0f, 180.0f, (state == RM_FAILED) ? "That did not work" : "Making your game", PC_OPT_LIT, 0);
-        bhFontScaleSet(0.55f, 0.55f, 1.0f);
-        pc_opt_text(-1.0f, 220.0f, pcRmStatus(), PC_OPT_HALF, 0);
+        pcUiDialog((state == RM_FAILED) ? "That did not work" : "Making your game", pcRmStatus(), 0, 0);
 
         if (state != RM_FAILED)
         {
-            pc_rm_frame(140.0f, 252.0f, 500.0f, 264.0f, 0.62f, PC_RM_LINE);
-            pc_rm_rect(143.0f, 255.0f, 143.0f + (354.0f * pcRmProgress()), 261.0f, 0.62f, PC_RM_RED);
+            pcUiRect(140.0f, 254.0f, 500.0f, 258.0f, UI_Z_TOP + 0.04f, 0xFF4A463E);
+            pcUiRect(140.0f, 254.0f, 140.0f + (360.0f * pcRmProgress()), 258.0f, UI_Z_TOP + 0.05f, UI_RED);
             sprintf(text, "%d s", pcRmSeconds());
-            pc_opt_text(-1.0f, 272.0f, text, PC_OPT_DIM, 0);
+            pcUiText(320.0f, 270.0f, 0.5f, text, UI_DIM, UI_ALIGN_CENTER);
         }
 
-        pc_opt_text(-1.0f, 410.0f, (state == RM_FAILED) ? "OK: back" : pcRmCanCancel() ? "Cancel: stop" : "", PC_OPT_DIM, 0);
+        pcUiFoot("", (state == RM_FAILED) ? "OK: back" : pcRmCanCancel() ? "Cancel: stop" : "");
     }
-
-    bhFontScaleSet(scale_x, scale_y, scale_cr);
 
     /* the font set its own texture list */
     AdvEasySetTextureList(0);
@@ -3316,255 +3237,248 @@ static int pc_random_page(int PortId, int Flag)
     return state != RM_CLOSED;
 }
 
-/* page 0: SCREEN SETUP (display), 1: KEY CONFIG; returns the level to show next */
-static int pc_option_page(int PortId, int Flag, int page, int level)
+/* the game's own settings, for pc_options.c */
+int pcGameMono(void)
 {
-    static int open_page = -1;
-    static int row, col, top;
-    const int visible = 10;
-    float scale_x = FontScaleX, scale_y = FontScaleY, scale_cr = FontScaleCR;
-    int ReturnCode = level;
-    int rows, back, i;
+    return GetSoundMode() != 0;
+}
 
-    if (open_page != page)
+void pcGameSetMono(int mono)
+{
+    SetSoundModeEx(mono, 0);
+
+    AdvWork.SoundMode = mono;
+}
+
+/* -1 when there is no controller that can */
+int pcGameVibration(void)
+{
+    if (CheckVibrationUnit((AdvWork.PortId * 6) + 2) == 0)
     {
-        pcOptOpen(page);
-        open_page = page;
-        row = col = top = 0;
+        return -1;
     }
 
-    rows = pcOptRows(page);
-    back = pcOptBackRow(page);
+    return sys->vibration != 0;
+}
+
+void pcGameSetVibration(int on)
+{
+    SetUseVibrationUnit(on);
+
+    sys->vibration = on;
+
+    if (on)
+    {
+        StartVibrationEx(AdvWork.PortId, 0);
+    }
+}
+
+/* the names of the tabs, the open one underlined; picked: the cursor is up there */
+static void pc_opt_tabs(int tab, int picked)
+{
+    float x = UI_LEFT + 14.0f, w;
+    int i;
+
+    for (i = 0; pcOptTab(i) != NULL; i++)
+    {
+        w = pcUiTextWidth(0.66f, pcOptTab(i));
+
+        if (i == tab)
+        {
+            if (picked)
+            {
+                pcUiRect(x - 12.0f, 70.0f, x + w + 12.0f, 94.0f, UI_Z_BOX, 0xC0701414);
+            }
+
+            pcUiRect(x - 12.0f, 92.0f, x + w + 12.0f, 94.0f, UI_Z_TOP, UI_RED);
+        }
+
+        pcUiText(x, 74.0f, 0.66f, pcOptTab(i), (i == tab) ? UI_WHITE : UI_DIM, UI_ALIGN_LEFT);
+        x += w + 36.0f;
+    }
+
+    pcUiRect(UI_LEFT, 94.0f, UI_RIGHT, 95.0f, UI_Z_MARK, UI_LINE);
+}
+
+/* the settings; returns the level to show next: 0 these, 3 the brightness test, -1 leave */
+static int pc_option_main(int PortId, int Flag)
+{
+    static int open, tab, row, col, top;      /* row -1: the tabs */
+    unsigned int press = (Flag != 0) ? Pad[PortId].press : 0, rept = (Flag != 0) ? Pad[PortId].Rept : 0;
+    int ReturnCode = 0, rows, step = 0, i;
+    float y;
+
+    if (!open)
+    {
+        pcOptOpen(0);
+
+        /* the page and row stay as they were left: this is also drawn while the screen fades out */
+        open = 1;
+    }
+
+    rows = pcOptRows(tab);
 
     if ((Flag != 0) && !pcOptBusy())
     {
-        if ((Pad[PortId].press & AdvGetCancelButton()) ||
-            ((Pad[PortId].press & AdvGetOkButton()) && (row == back)))
+        if ((press & (0x100 | AdvGetCancelButton())))
         {
-            CallSystemSe(0, 0);
-            open_page = -1;
-            ReturnCode = 0;
-        }
-        else if ((Pad[PortId].press & AdvGetOkButton()))
-        {
-            pcOptActivate(page, row, col);
-            CallSystemSe(0, 3);
-        }
-        else if ((Pad[PortId].Rept & 0x1000))
-        {
-            row = (row + rows - 1) % rows;
-            CallSystemSe(0, 2);
-        }
-        else if ((Pad[PortId].Rept & 0x4000))
-        {
-            row = (row + 1) % rows;
-            CallSystemSe(0, 2);
-        }
-        else if ((Pad[PortId].press & (0x8000 | 0x2000)) && (row != back))
-        {
-            int dir = (Pad[PortId].press & 0x8000) ? -1 : 1;
+            AdvWork.OptFadeType = 0;
 
-            if (page == 0)
+            CallSystemSe(0, 0);
+
+            open = 0;
+            ReturnCode = -1;
+        }
+        else if ((press & (0x4 | 0x8)) || ((row < 0) && (rept & (0x8000 | 0x2000))))
+        {
+            step = (press & 0x4) ? -1 : (press & 0x8) ? 1 : (rept & 0x8000) ? -1 : 1;
+        }
+        else if ((rept & 0x1000))
+        {
+            row = (row < 0) ? rows - 1 : row - 1;
+
+            CallSystemSe(0, 2);
+        }
+        else if ((rept & 0x4000))
+        {
+            row = (row == rows - 1) ? -1 : row + 1;
+
+            CallSystemSe(0, 2);
+        }
+        else if ((press & AdvGetOkButton()))
+        {
+            i = (row < 0) ? 0 : pcOptActivate(tab, row, col);
+
+            if (row < 0)
             {
-                pcOptChange(page, row, dir);
+                row = 0;
+            }
+
+            if (i == 2)
+            {
+                AdvWork.OptFadeType = 0;
+
+                ReturnCode = 3;
+            }
+
+            if (i != 0)
+            {
+                CallSystemSe(0, 3);
+            }
+        }
+        else if ((rept & (0x8000 | 0x2000)))
+        {
+            i = (rept & 0x8000) ? -1 : 1;
+
+            if (pcOptTwoValues(tab, row))
+            {
+                col = (i > 0);
+
+                CallSystemSe(0, 2);
+            }
+            else if (((pcOptSlider(tab, row) >= 0.0f) || (press & (0x8000 | 0x2000))) && pcOptChange(tab, row, i))
+            {
+                CallSystemSe(0, 2);
+            }
+        }
+    }
+
+    if (step != 0)
+    {
+        for (i = 0; pcOptTab(i) != NULL; i++)
+        {
+        }
+
+        tab = (tab + step + i) % i;
+        row = (row < 0) ? -1 : 0;
+        col = top = 0;
+        rows = pcOptRows(tab);
+
+        CallSystemSe(0, 2);
+    }
+
+    /* before the text: what is drawn later with a layer of its own goes over it */
+    pcUiDarken(0xB8050404);
+    pcUiTitle("OPTIONS");
+    pc_opt_tabs(tab, row < 0);
+
+    /* the key bindings are more than fit: they scroll with the chosen row, its neighbour in sight */
+    {
+        const int fit = 11;
+        int want = (row < 0) ? 0 : row;
+
+        top = (want - 1 < top) ? want - 1 : (want + 1 >= top + fit) ? want + 2 - fit : top;
+        top = (top > rows - fit) ? rows - fit : top;
+        top = (top < 0) ? 0 : top;
+
+        y = 106.0f;
+
+        for (i = top; i < rows; i++)
+        {
+            int two = pcOptTwoValues(tab, i), dimmed = pcOptDimmed(tab, i);
+            float slider = pcOptSlider(tab, i);
+
+            y += ((i > top) && pcOptGap(tab, i)) ? PC_ROW_SPACE : 0.0f;
+
+            if (y + UI_ROW - 6.0f > PC_ROW_END)
+            {
+                break;
+            }
+
+            /* the headings of the two columns, above the first binding in sight */
+            if (two && ((i == top) || !pcOptTwoValues(tab, i - 1)))
+            {
+                pcUiText(306.0f, y - 5.0f, 0.42f, "KEYBOARD", UI_DIM, UI_ALIGN_LEFT);
+                pcUiText(446.0f, y - 5.0f, 0.42f, "CONTROLLER", UI_DIM, UI_ALIGN_LEFT);
+                y += 11.0f;
+            }
+
+            if (two)
+            {
+                int k;
+
+                pcUiRow(y, pcOptLabel(tab, i), "", i == row, 0);
+
+                for (k = 0; k < 2; k++)
+                {
+                    float x = (k == 0) ? 306.0f : 446.0f;
+                    int chosen = (i == row) && (k == col);
+
+                    /* the column that OK sets */
+                    if (chosen)
+                    {
+                        pcUiFrame(x - 8.0f, y - 3.0f, x + 130.0f, y + UI_ROW - 7.0f, UI_Z_TOP, UI_WHITE);
+                    }
+
+                    pcUiText(x, y, 0.58f, pcOptValue(tab, i, k), chosen ? UI_WHITE : UI_TEXT, UI_ALIGN_LEFT);
+                }
+            }
+            else if (slider >= 0.0f)
+            {
+                pcUiRow(y, pcOptLabel(tab, i), "", i == row, 0);
+                pcUiSlider(y, slider, i == row, 0);
+                pcUiText(UI_RIGHT - 20.0f, y, 0.64f, pcOptValue(tab, i, 0), (i == row) ? UI_WHITE : UI_TEXT, UI_ALIGN_RIGHT);
             }
             else
             {
-                col = (dir > 0);
+                pcUiRow(y, pcOptLabel(tab, i), pcOptValue(tab, i, 0), i == row, dimmed);
             }
 
-            CallSystemSe(0, 2);
+            y += UI_ROW;
         }
+
+        pcUiScrollBar(104.0f, PC_ROW_END - 108.0f, (float)top / rows, (rows > fit) ? (float)fit / rows : 1.0f);
     }
 
-    pc_panel((page == 0) ? "SCREEN SETUP" : "KEY CONFIG");
-
-    if (page == 0)
+    if (row < 0)
     {
-        for (i = 0; i < rows; i++)
-        {
-            pc_opt_row(PC_RM_TOP + (i * PC_RM_STEP) + ((i == back) ? PC_RM_SPACE : 0.0f), pcOptLabel(page, i),
-                       pcOptValue(page, i, 0), i == row, 0);
-        }
+        pcUiFoot("", "Left / Right: page   Cancel: back");
     }
     else
     {
-        const float first = PC_RM_TOP + 18.0f;
-
-        if (row < top)
-        {
-            top = row;
-        }
-        else if (row >= top + visible)
-        {
-            top = row - visible + 1;
-        }
-
-        bhFontScaleSet(0.5f, 0.5f, 1.0f);
-        pc_opt_text(290.0f, PC_RM_TOP - 4.0f, "Keyboard", PC_OPT_DIM, 0);
-        pc_opt_text(424.0f, PC_RM_TOP - 4.0f, "Controller", PC_OPT_DIM, 0);
-
-        for (i = top; (i < rows) && (i < top + visible); i++)
-        {
-            float y = first + ((i - top) * PC_RM_STEP);
-            unsigned int c = (i == row) ? PC_OPT_LIT : PC_OPT_DIM;
-
-            pc_opt_row(y, pcOptLabel(page, i), "", i == row, 0);
-
-            /* the column that OK sets */
-            if ((i == row) && (row < rows - 2))
-            {
-                float x = (col == 0) ? 282.0f : 416.0f;
-
-                pc_rm_rect(x, y - 1.0f, x + 132.0f, y + 18.0f, 0.635f, 0xC0801818);
-            }
-
-            pc_opt_text(290.0f, y, pcOptValue(page, i, 0), ((i == row) && (col != 0)) ? PC_OPT_DIM : c, 0);
-            pc_opt_text(424.0f, y, pcOptValue(page, i, 1), ((i == row) && (col != 1)) ? PC_OPT_DIM : c, 0);
-        }
-
-        pc_scroll_bar(first - 3.0f, visible * PC_RM_STEP, (float)top / rows, (float)visible / rows);
+        pcUiFoot(pcOptHelp(tab, row), pcOptHint(tab, row));
     }
 
-    pc_panel_foot(pcOptHelp(page, row), pcOptHint(page, row));
-
-    bhFontScaleSet(scale_x, scale_y, scale_cr);
-
-    /* the font set its own texture list: the OPTION background draws from the screen's */
-    AdvEasySetTextureList(0);
-
-    FlushPlate();
-
-    return ReturnCode;
-}
-
-/* the first OPTION page; its rows are OptionDef's, in another order */
-static int pc_option_main(int PortId, int Flag)
-{
-    enum { SOUND, KEYS, SCREEN, MONITOR, VIBRATION, RESET, BACK };
-    static const char order[7] = { SOUND, VIBRATION, KEYS, SCREEN, MONITOR, RESET, BACK };
-    static const char* const labels[7] = {
-        "Sound", "Key config...", "Screen setup...", "Monitor adjustment...", "Vibration", "Reset", "Back",
-    };
-    static const char* const help[7] = {
-        "Mono is for a single speaker.", "The keys and buttons for each action.", "Window, picture shape, sharpness and smoothness.",
-        "A test picture to set your screen's brightness with.", "The controller shakes when something hits you.",
-        "Sound and vibration as they were at first.", "",
-    };
-    ADV_WORK* ap = &AdvWork;
-    float scale_x = FontScaleX, scale_y = FontScaleY, scale_cr = FontScaleCR, y = PC_RM_TOP;
-    int can_shake = (CheckVibrationUnit((PortId * 6) + 2) != 0), ReturnCode = 0, at, i, dir = 0;
-    unsigned int press = (Flag != 0) ? Pad[PortId].press : 0, rept = (Flag != 0) ? Pad[PortId].Rept : 0;
-
-    if (!can_shake)
-    {
-        OptionDef[VIBRATION].Item = 1;
-
-        SetUseVibrationUnit(0);
-
-        sys->vibration = 0;
-
-        if (ap->OptIndex == VIBRATION)
-        {
-            ap->OptIndex = KEYS;
-        }
-    }
-
-    for (at = 0; order[at] != ap->OptIndex; at++)
-    {
-    }
-
-    if ((press & (0x100 | AdvGetCancelButton())))
-    {
-        ap->OptIndex = BACK;
-        ap->OptFadeType = 0;
-
-        CallSystemSe(0, 0);
-
-        ReturnCode = -1;
-    }
-    else if ((press & AdvGetOkButton()))
-    {
-        if (OptionDef[ap->OptIndex].NextLevel != 0)
-        {
-            ReturnCode = OptionDef[ap->OptIndex].NextLevel;
-
-            ap->OptFadeType = (ReturnCode > 0) ? OptionDef[ap->OptIndex].NextFadeType : 0;
-
-            CallSystemSe(0, (ReturnCode > 0) ? 3 : 0);
-        }
-        else if (ap->OptIndex == RESET)
-        {
-            ResetOptionMenuParam(2);
-
-            CallSystemSe(0, 3);
-        }
-        else
-        {
-            dir = 1;
-        }
-    }
-    else if ((rept & (0x1000 | 0x4000)))
-    {
-        do
-        {
-            at = (at + ((rept & 0x1000) ? 6 : 1)) % 7;
-        } while ((order[at] == VIBRATION) && !can_shake);
-
-        ap->OptIndex = order[at];
-
-        CallSystemSe(0, 2);
-    }
-    else if ((press & (0x8000 | 0x2000)))
-    {
-        dir = 1;
-    }
-
-    /* both have two values */
-    if ((dir != 0) && ((ap->OptIndex == SOUND) || (ap->OptIndex == VIBRATION)))
-    {
-        int item = (OptionDef[ap->OptIndex].Item == 0);
-
-        OptionDef[ap->OptIndex].Item = item;
-
-        if (ap->OptIndex == SOUND)
-        {
-            SetSoundModeEx(item, 0);
-
-            ap->SoundMode = item;
-        }
-        else
-        {
-            SetUseVibrationUnit(!item);
-
-            if (item == 0)
-            {
-                StartVibrationEx(PortId, 0);
-            }
-
-            sys->vibration = !item;
-        }
-
-        CallSystemSe(0, 2);
-    }
-
-    pc_panel("OPTION");
-
-    for (i = 0; i < 7; i++, y += PC_RM_STEP)
-    {
-        int id = order[i];
-
-        y += ((id == KEYS) || (id == RESET)) ? PC_RM_SPACE : 0.0f;
-
-        pc_opt_row(y, labels[id], (id == SOUND) ? ((OptionDef[id].Item == 0) ? "Stereo" : "Mono") :
-                   (id != VIBRATION) ? "" : !can_shake ? "No controller" : (OptionDef[id].Item == 0) ? "On" : "Off",
-                   id == ap->OptIndex, (id == VIBRATION) && !can_shake);
-    }
-
-    pc_panel_foot(help[(int)ap->OptIndex], ((ap->OptIndex == SOUND) || (ap->OptIndex == VIBRATION)) ?
-                  "Left / Right: change          Cancel: back" : "OK: select          Cancel: back");
-
-    bhFontScaleSet(scale_x, scale_y, scale_cr);
     AdvEasySetTextureList(0);
 
     FlushPlate();
@@ -3576,7 +3490,6 @@ static int pc_option_main(int PortId, int Flag)
 static int pc_option_monitor(int PortId, int Flag)
 {
     static const unsigned int bars[8] = { 0x444444, 0x444400, 0x004444, 0x004400, 0x440044, 0x440000, 0x000044, 0 };
-    float scale_x = FontScaleX, scale_y = FontScaleY, scale_cr = FontScaleCR;
     NJS_POLYGON_VTX p[4];
     int ReturnCode = 3, i;
 
@@ -3601,21 +3514,15 @@ static int pc_option_monitor(int PortId, int Flag)
         njDrawPolygon(p, 4, 0);
     }
 
-    pc_rm_rect(0.0f, 181.0f, 640.0f, 184.0f, 0.04f, 0xFFC00000);
+    pcUiRect(0.0f, 181.0f, 640.0f, 183.0f, 0.04f, 0xFFC00000);
 
-    pc_rm_rect(64.0f, 248.0f, 576.0f, 438.0f, 0.6f, 0xFF060505);
-    pc_rm_frame(64.0f, 248.0f, 576.0f, 438.0f, 0.61f, PC_RM_LINE);
-    pc_rm_rect(84.0f, 284.0f, 556.0f, 286.0f, 0.61f, PC_RM_RED);
+    pcUiRect(UI_LEFT, 262.0f, UI_LEFT + 4.0f, 284.0f, UI_Z_MARK, UI_RED);
+    pcUiText(UI_LEFT + 14.0f, 261.0f, 1.05f, "BRIGHTNESS TEST", UI_WHITE, UI_ALIGN_LEFT);
+    pcUiText(UI_LEFT + 14.0f, 312.0f, 0.64f, "Set your screen's brightness so that the", UI_TEXT, UI_ALIGN_LEFT);
+    pcUiText(UI_LEFT + 14.0f, 336.0f, 0.64f, "colors just disappear below the red line.", UI_TEXT, UI_ALIGN_LEFT);
 
-    bhFontScaleSet(0.9f, 0.9f, 1.0f);
-    pc_opt_text(84.0f, 256.0f, "MONITOR ADJUSTMENT", PC_OPT_LIT, 0);
-    bhFontScaleSet(0.65f, 0.65f, 1.0f);
-    pc_opt_text(-1.0f, 312.0f, "Set your screen's brightness so that", PC_OPT_HALF, 0);
-    pc_opt_text(-1.0f, 336.0f, "the colors just disappear below the red line.", PC_OPT_HALF, 0);
+    pcUiFoot("", "Cancel: back");
 
-    pc_panel_foot("", "Any button: back");
-
-    bhFontScaleSet(scale_x, scale_y, scale_cr);
     AdvEasySetTextureList(0);
 
     FlushPlate();
@@ -4392,15 +4299,11 @@ int DisplayOptionPlate(int PortId, int Level, int Flag)
     switch (Level) 
     {                  
 #ifdef TARGET_PC
-    /* PC: our own pages, in the style of the randomizer's */
+    /* PC: our own settings */
     case 0:
         return pc_option_main(PortId, Flag);
     case 3:
         return pc_option_monitor(PortId, Flag);
-    case 1:
-        return pc_option_page(PortId, Flag, 1, 1);
-    case 2:
-        return pc_option_page(PortId, Flag, 0, 2);
 #else
     case 0:
         return DisplayOptionPlateLevel0(PortId, Flag); 

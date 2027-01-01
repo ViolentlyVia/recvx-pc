@@ -48,6 +48,9 @@ scrolling and skinning (`njplus.c`), water surface (`objitm.c`) and the LZ decom
 | `pc_movie.c`, `pc_mpeg.c` | movie player: MPEG-1 files made by `convert_movies.py`, decoded with pl_mpeg |
 | `pc_mc.c` | libmc: one always-present memory card backed by the `saves` folder |
 | `pc_text.c` | PC wording for the save/load messages (no memory card / slot references) |
+| `pc_ui.c` | the look shared by the title menu, settings, randomizer and save screens: text, rows, sliders, dialogs, button prompts |
+| `pc_options.c` | what the in-game settings pages hold (drawn by `pc_option_main` in `adv.c`) |
+| `pc_save_ui.c` | the save and load screens' list and messages (the original logic in `ps2_McSaveFile.c` runs them) |
 | `pc_platform.c` | SDL window, controller and key bindings, fast-forward, input recording, logging |
 | `../config/recvx_config.c` | `recvx-config.exe`, the settings app (writes `recvx.ini`; bindings in `pc/include/pc_bindings.h`) |
 | `../config/setup_game.c` | game setup in the settings app: disc image -> `data`, movie conversion with a downloaded FFmpeg |

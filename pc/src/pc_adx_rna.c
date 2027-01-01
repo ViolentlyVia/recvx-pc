@@ -72,6 +72,9 @@ ADXRNA ADXRNA_Create(SJ* sj, Sint32 maxnch)
 
             r->voice = pcAudioOpenVoice();
 
+            /* the game's two streams, always made in this order: music, then voices (sdfunc.c) */
+            pcAudioSetGroup(r->voice, (i == 0) ? PC_VOL_MUSIC : PC_VOL_VOICE);
+
             return r;
         }
     }
