@@ -97,7 +97,12 @@ void	njDrawLine2D(NJS_POINT2COL *p, Int n, Float pri, Uint32 attr)
         prim |= 0x8000000000000; 
     }
     
+#ifdef TARGET_PC
+    /* the PS2 code sends one vertex more than it filled in: never drawn, but widescreen measures it */
+    Ps2AddPrim2D(prim, buff, n);
+#else
     Ps2AddPrim2D(prim, buff, n + 1);
+#endif
 }
 
 // 100% matching! 
