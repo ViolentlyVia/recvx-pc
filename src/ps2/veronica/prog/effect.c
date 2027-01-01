@@ -433,6 +433,22 @@ int bhSetEffect(int effno, POINT* pnt, unsigned char* lkp, int lkono)
 }
 
 // 100% matching!
+#ifdef TARGET_PC
+/* smooth motion (gs_interp.c): which effect a sprite shows, the same from frame to frame even when
+ * its picture changes: slot in eff, and how often the slot was given out. 0: none */
+static unsigned short eff_uses[512];
+
+static unsigned int eff_label(O_WRK* op)
+{
+    if ((op < eff) || (op >= eff + 512))
+    {
+        return 0;
+    }
+
+    return 0xB7000000u | ((eff_uses[op - eff] & 0x7FFFu) << 9) | (unsigned int)(op - eff);
+}
+
+#endif
 int bhSetEffectTb(EF_WORK* efp, NJS_POINT3* off, unsigned char* lkp, int lkono) 
 {
     O_WRK* opp;
@@ -446,6 +462,9 @@ int bhSetEffectTb(EF_WORK* efp, NJS_POINT3* off, unsigned char* lkp, int lkono)
         {
             npSetMemoryL(&opp->flg, sizeof(O_WRK) / 4, 0);
             
+#ifdef TARGET_PC
+            eff_uses[opp - eff]++;
+#endif
             opp->flg = efp->flg;
             
             opp->id = efp->id;
@@ -1415,7 +1434,15 @@ label:
                 } 
                 else 
                 {
+#ifdef TARGET_PC
+                    extern unsigned int pcGsInterpLabel;
+
+                    pcGsInterpLabel = eff_label(op);
+#endif
                     njDrawTexture3DEx(op->tvp, op->pn, 1);
+#ifdef TARGET_PC
+                    pcGsInterpLabel = 0;
+#endif
                 }
                 
                 njColorBlendingMode(0, 8);
@@ -1553,7 +1580,15 @@ label:
                 } 
                 else 
                 {
+#ifdef TARGET_PC
+                    extern unsigned int pcGsInterpLabel;
+
+                    pcGsInterpLabel = eff_label(op);
+#endif
                     njDrawTexture3DEx(op->tvp, op->pn, 1);
+#ifdef TARGET_PC
+                    pcGsInterpLabel = 0;
+#endif
                 }
                 
                 njPopMatrixEx();

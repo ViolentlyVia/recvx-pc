@@ -12,7 +12,9 @@
  * tell apart polygons that are otherwise alike, such as the steps of a staircase: when one goes
  * off screen the rest must not pair with their neighbours. Runs of segments whose coordinates
  * changed (scrolling water) are paired afterwards if both frames have the same number of them
- * between the same matched segments. A segment that moved too far (a
+ * between the same matched segments. Effect sprites (bubbles, smoke) show another picture every
+ * frame and change places in the drawing order, so the game labels them (pcGsInterpLabel) and
+ * those with the same label are paired before all others. A segment that moved too far (a
  * camera cut, something placed elsewhere) is drawn where it is now.
  *
  * Texture coordinates go halfway too where a texture scrolls: a small step, much like the one the
@@ -40,6 +42,10 @@ int gsInterpRecording;
  * not what was there when it was recorded. */
 int pcGsInterpStoreLater;
 
+/* Which effect the sprite being drawn belongs to, 0xB7 in the top byte; 0: none. It travels in the
+ * first vertex's ST, in the word the GS does not use (Ps2AddPrim3D). */
+unsigned int pcGsInterpLabel;
+
 typedef struct {
     u64 v;
     unsigned int w;         /* packed ST: Q; data: quadwords */
@@ -48,7 +54,7 @@ typedef struct {
 } Op;
 
 enum { OP_REG, OP_DATA /* image data at blob + v */, OP_LIVE /* image data at address v */,
-       OP_STORE /* screen copy, a Store at blob + v */ };
+       OP_STORE /* screen copy, a Store at blob + v */, OP_LABEL /* the segment's label is w */ };
 
 typedef struct { u64 bitbltbuf, trxpos, trxreg; unsigned char* out; size_t size; } Store;
 
@@ -74,6 +80,8 @@ typedef struct {
     float du, dv;           /* the first vertex's texture step since the previous frame */
     float wu, wv;           /* whole textures to leave out of the steps (a scroll that wrapped) */
     int scroll;             /* the texture coordinates are blended */
+    unsigned int label;     /* the effect it belongs to, or 0 */
+    int paired;             /* matched by its label */
 } Seg;
 
 typedef struct {
@@ -96,7 +104,7 @@ static int prev_valid;
 static int* match;          /* per segment of cur: the segment of prev, or -1 */
 static int match_cap;
 
-static struct { int frames, blended, plain, broken; long verts, loose, wrong, scrolled; } stats;
+static struct { int frames, blended, plain, broken; long verts, loose, wrong, scrolled, labelled; } stats;
 
 static void count_frame(int blended)
 {
@@ -113,8 +121,8 @@ static void count_frame(int blended)
 
     if (stats.frames >= 300)
     {
-        pcLog("smooth motion: %d of %d frames blended, %d not, %d broken off; %ld verts, %ld unmatched, %ld look-alikes kept apart, %ld scrolling",
-              stats.blended, stats.frames, stats.plain, stats.broken, stats.verts, stats.loose, stats.wrong, stats.scrolled);
+        pcLog("smooth motion: %d of %d frames blended, %d not, %d broken off; %ld verts, %ld unmatched, %ld look-alikes kept apart, %ld scrolling, %ld effects",
+              stats.blended, stats.frames, stats.plain, stats.broken, stats.verts, stats.loose, stats.wrong, stats.scrolled, stats.labelled);
         memset(&stats, 0, sizeof(stats));
     }
 }
@@ -199,6 +207,11 @@ static void add_op(int kind, u64 v, unsigned int w)
 {
     gsInterpRecordReg(0, v, w);
     ops[nops - 1].data = (unsigned short)kind;
+}
+
+void gsInterpRecordLabel(unsigned int label)
+{
+    add_op(OP_LABEL, 0, label);
 }
 
 void gsInterpRecordData(const unsigned char* data, int qwc)
@@ -314,6 +327,11 @@ static void scan(Geo* g, int n)
 
         if (o->data)
         {
+            if (o->data == OP_LABEL)
+            {
+                g->seg[g->nseg - 1].label = o->w;
+            }
+
             continue;
         }
 
@@ -406,6 +424,78 @@ static int same_poly(const Seg* a, const Seg* b)
     return 1;
 }
 
+/* nothing to match in order: no vertices, or matched by its label */
+static int absent(const Seg* s)
+{
+    return (s->count == 0) || s->paired;
+}
+
+/* pairs the segments that carry the same label */
+static void match_labels(void)
+{
+    static int* list;
+    static int list_cap;
+    int i, j, k, n = 0;
+
+    for (i = 0; i < prev->nseg; i++)
+    {
+        prev->seg[i].paired = 0;
+
+        if ((prev->seg[i].label != 0) && (prev->seg[i].count != 0))
+        {
+            list = (int*)grow(list, &list_cap, n + 1, sizeof(int));
+            list[n++] = i;
+        }
+    }
+
+    for (j = 0; (n > 0) && (j < cur->nseg); j++)
+    {
+        Seg* b = &cur->seg[j];
+
+        if ((b->label == 0) || (b->count == 0))
+        {
+            continue;
+        }
+
+        for (k = 0; k < n; k++)
+        {
+            Seg* a = &prev->seg[list[k]];
+
+            /* the same render target, as an effect can be in a mirror or monitor as well; the
+             * texture may have been loaded to another address */
+            if ((a->label == b->label) && !a->paired && (a->count == b->count) && (a->prim == b->prim) &&
+                ((a->tex >> 14) == (b->tex >> 14)))
+            {
+                a->paired = 1;
+                b->paired = 1;
+                match[j] = list[k];
+                break;
+            }
+        }
+    }
+}
+
+/* a sprite that was mirrored or turned by more than a quarter: halfway it would be squashed */
+static int flipped(const u64* a, const u64* b, int count)
+{
+    int n;
+
+    for (n = 1; (n < 3) && (n < count); n++)
+    {
+        float ax = (float)((int)(a[n] & 0xFFFF) - (int)(a[0] & 0xFFFF));
+        float ay = (float)((int)((a[n] >> 16) & 0xFFFF) - (int)((a[0] >> 16) & 0xFFFF));
+        float bx = (float)((int)(b[n] & 0xFFFF) - (int)(b[0] & 0xFFFF));
+        float by = (float)((int)((b[n] >> 16) & 0xFFFF) - (int)((b[0] >> 16) & 0xFFFF));
+
+        if (ax * bx + ay * by < 0.0f)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
 #define LOOKAHEAD 24
 #define MAX_MOVE  (48 * 16)    /* 48 pixels, in the GS's 1/16 pixel units */
 
@@ -419,39 +509,41 @@ static void fill_gaps(void)
     {
         int end, a, b, n = 0, m = 0, ok = 1, next;
 
-        if ((match[j] >= 0) || (cur->seg[j].count == 0))
+        if (absent(&cur->seg[j]))
         {
-            if (match[j] >= 0)
-            {
-                after = match[j] + 1;
-            }
-
             j++;
             continue;
         }
 
-        for (end = j; (end < cur->nseg) && (match[end] < 0); end++)
+        if (match[j] >= 0)
         {
-            n += cur->seg[end].count != 0;
+            after = match[j] + 1;
+            j++;
+            continue;
+        }
+
+        for (end = j; (end < cur->nseg) && ((match[end] < 0) || cur->seg[end].paired); end++)
+        {
+            n += !absent(&cur->seg[end]);
         }
 
         next = (end < cur->nseg) ? match[end] : prev->nseg;
 
         for (a = after; a < next; a++)
         {
-            m += prev->seg[a].count != 0;
+            m += !absent(&prev->seg[a]);
         }
 
         if (n == m)
         {
             for (a = after, b = j; ok && (b < end); b++)
             {
-                if (cur->seg[b].count == 0)
+                if (absent(&cur->seg[b]))
                 {
                     continue;
                 }
 
-                while (prev->seg[a].count == 0)
+                while (absent(&prev->seg[a]))
                 {
                     a++;
                 }
@@ -464,12 +556,12 @@ static void fill_gaps(void)
             {
                 for (a = after, b = j; b < end; b++)
                 {
-                    if (cur->seg[b].count == 0)
+                    if (absent(&cur->seg[b]))
                     {
                         continue;
                     }
 
-                    while (prev->seg[a].count == 0)
+                    while (absent(&prev->seg[a]))
                     {
                         a++;
                     }
@@ -491,7 +583,7 @@ static void find_scroll(const Seg* a, Seg* b)
 {
     const float* ua = &prev->uv[a->first * 2];
     const float* ub = &cur->uv[b->first * 2];
-    float most = 0.0f;
+    float most = 0.0f, wide = 0.0f, high = 0.0f;
     int n;
 
     /* textured, with ST: UV is 2D, whose steps are other pictures or edges rounded to a texel */
@@ -517,6 +609,14 @@ static void find_scroll(const Seg* a, Seg* b)
 
         most = (u > most) ? u : most;
         most = (v > most) ? v : most;
+        wide = fmaxf(wide, fabsf(ub[n * 2] - ub[0]));
+        high = fmaxf(high, fabsf(ub[n * 2 + 1] - ub[1]));
+    }
+
+    /* a sprite's next picture, in small pictures side by side */
+    if (b->paired && ((fabsf(b->du) > wide * 0.25f) || (fabsf(b->dv) > high * 0.25f)))
+    {
+        return;
     }
 
     /* below 0.00002 it is rounding: the coordinates come from a division by Q */
@@ -542,17 +642,19 @@ static int align(void)
         total += cur->seg[k].count;
     }
 
+    match_labels();
+
     while ((j < cur->nseg) && (i < prev->nseg))
     {
         const Seg* b = &cur->seg[j];
 
-        if (b->count == 0)
+        if (absent(b))
         {
             j++;
             continue;
         }
 
-        if (prev->seg[i].count == 0)
+        if (absent(&prev->seg[i]))
         {
             i++;
             continue;
@@ -577,7 +679,7 @@ static int align(void)
 
             for (k = 1; (k < LOOKAHEAD) && (i + k < prev->nseg); k++)
             {
-                if (same_poly(&prev->seg[i + k], b))
+                if (!prev->seg[i + k].paired && same_poly(&prev->seg[i + k], b))
                 {
                     da = k;
                     break;
@@ -586,7 +688,7 @@ static int align(void)
 
             for (k = 1; (k < LOOKAHEAD) && (j + k < cur->nseg); k++)
             {
-                if (same_poly(&prev->seg[i], &cur->seg[j + k]))
+                if (!cur->seg[j + k].paired && same_poly(&prev->seg[i], &cur->seg[j + k]))
                 {
                     db = k;
                     break;
@@ -647,6 +749,14 @@ static int align(void)
         else
         {
             matched += b->count;
+
+            if (b->paired && flipped(&prev->xyz[a->first], &cur->xyz[b->first], b->count))
+            {
+                match[j] = -1;
+                continue;
+            }
+
+            stats.labelled += b->paired;
             find_scroll(a, b);
         }
     }
@@ -725,6 +835,11 @@ static void run(int n, int blended)
         if (o->data == OP_DATA)
         {
             gsMemTransferData(blob + (size_t)o->v, (int)o->w);
+            continue;
+        }
+
+        if (o->data == OP_LABEL)
+        {
             continue;
         }
 

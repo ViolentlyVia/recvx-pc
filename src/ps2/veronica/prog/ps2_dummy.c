@@ -806,6 +806,12 @@ void Ps2AddPrim3D(unsigned long prim, void* dp, unsigned int num)
     
 #ifdef TARGET_PC
     pcPs2Prim3DCore(dp, p, num, 0);
+
+    {
+        extern unsigned int pcGsInterpLabel;   /* smooth motion (gs_interp.c) */
+
+        ((unsigned int*)p)[3] = pcGsInterpLabel;   /* unused by the GS: the word after S, T and Q */
+    }
 #else
     asm volatile
     ("

@@ -87,6 +87,7 @@ void gsFlushPrims(void);
 extern int gsInterpRecording;
 void gsInterpRecordReg(int reg, u64 value, unsigned int w);
 void gsInterpRecordData(const unsigned char* data, int qwc);
+void gsInterpRecordLabel(unsigned int label);
 void gsInterpBreak(void);
 int gsInterpRecordStore(u64 bitbltbuf, u64 trxpos, u64 trxreg, void* out);
 void gsGifTransfer(const void* data, int qwc);

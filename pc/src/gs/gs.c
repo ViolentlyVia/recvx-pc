@@ -366,6 +366,11 @@ static void packed_write(int reg, const unsigned int* w)
         write_reg(GS_REG_PACKED_RGBA, (w[0] & 0xFF) | ((w[1] & 0xFF) << 8) | ((w[2] & 0xFF) << 16) | ((u64)(w[3] & 0xFF) << 24), 0);
         break;
     case 0x02: /* ST, sets Q */
+        if (gsInterpRecording && ((w[3] >> 24) == 0xB7))
+        {
+            gsInterpRecordLabel(w[3]);
+        }
+
         write_reg(GS_REG_PACKED_ST, lo, w[2]);
         break;
     case 0x03: /* UV */
