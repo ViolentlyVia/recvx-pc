@@ -168,8 +168,32 @@ public sealed class NpcRandomizer(RandoData data, RoomArchive archive, Rng rng, 
             changed.Add(id);
         }
 
+        HideHands(rooms, cast, looks, kept);
+
         return new NpcResult(looks, changed, kept, Voices(looks, byName)) { MissingCharacters = missing, PlayerFiles = PlayerFiles(looks, plds), PlayerSounds = HurtSounds(looks),
             StatusLooks = StatusLooks(looks) };
+    }
+
+    /// <summary>
+    /// Hides the old hands (<see cref="HandModels"/>) of everyone who became a BioRand character:
+    /// an NPC's in the rooms that have their model, a player's in every room (scenes also hang them
+    /// on the gameplay model). A room that kept its models keeps the hands of those in it.
+    /// </summary>
+    private void HideHands(ItemPatcher rooms, List<NpcCharacter> cast, Dictionary<string, string> looks, List<RoomId> kept)
+    {
+        var converted = cast.Where(c => NpcResult.IsBioRand(looks[c.Name])).ToList();
+        if (converted.Count == 0)
+            return;
+        foreach (var id in RoomTable.All)
+        {
+            var original = archive.ReadRoom(id);
+            var types = original.Enemies.ToArray().Select(e => (int)e.Type).ToHashSet();
+            var pieces = converted
+                .Where(c => c.Types.Any(types.Contains) ? !kept.Contains(id) : data.Npcs.Players.Contains(c))
+                .SelectMany(c => c.Pieces).ToHashSet();
+            if (pieces.Count != 0 && HandModels.HideInRoom(original, pieces) != original)
+                rooms.SetRebuild(id, file => HandModels.HideInRoom(file, pieces));
+        }
     }
 
     /// <summary>
@@ -187,6 +211,12 @@ public sealed class NpcRandomizer(RandoData data, RoomArchive archive, Rng rng, 
         {
             foreach (var entry in PlayerModel.EntriesOf(player.Name))
                 files[entry] = PlayerModel.Replace(afs.ReadEntry(entry), plds[looks[player.Name]], PlayerModel.GlobalIndexOf(entry));
+            var pieces = player.Pieces.ToHashSet();
+            foreach (var entry in HandModels.WeaponEntriesOf(player.Name).Where(e => e < afs.Count))
+            {
+                if (HandModels.HideInWeapon(afs.ReadEntry(entry), pieces) is { } weapon)
+                    files[entry] = weapon;
+            }
         }
         return files;
     }

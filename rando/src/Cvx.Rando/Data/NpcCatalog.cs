@@ -22,4 +22,6 @@ public sealed class NpcCharacter
     public int[] Types { get; set; } = [];
     /// <summary>"RM_xxxx:index": the enemy entry whose model and textures give their look.</summary>
     public string Look { get; set; } = "";
+    /// <summary>The textures of their separate hands and other pieces (<see cref="Npcs.HandModels"/>).</summary>
+    public string[] Pieces { get; set; } = [];
 }

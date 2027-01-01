@@ -1,5 +1,10 @@
 # Biorand++
 
+## Unreleased
+- CV:X: a character with another look no longer keeps the old hands. The game's hands are models of
+  their own, hung on the wrists in scenes and part of every weapon; they showed through the new ones
+  (Rodrigo's glove in the middle of somebody else's arm). What the hands hold stays. New seeds only.
+
 ## 1.3.0
 - CV:X: the game's RANDOMIZER pages have the look of its new menus. The randomizer is the same.
 

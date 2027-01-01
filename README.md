@@ -198,6 +198,8 @@ again by itself and goes straight into the new game. The page also switches betw
 and the last random one; each keeps its own saves. `biorand=` in `recvx.ini` names BioRand's folder
 (for its title picture, music and characters) when it is not a `biorand` folder next to or above the game.
 On Linux, `rando/tools/publish.sh` builds the program and puts it there.
+Keep that folder out of OneDrive and other synced folders: they can empty a new seed's big files while
+the game is using them.
 
 Start `cvx-rando.exe` next to `recvx.exe` (or "Randomizer..." in `recvx-config.exe`). Its window
 is BioRand's: the first time it takes your RE 1-3 folders from BioRand, and in its settings (the

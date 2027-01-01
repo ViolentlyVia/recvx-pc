@@ -23,6 +23,38 @@ void bhInitMask(BH_PWORK* pp)
         pp->mlwP->owP[8].flg |= 0x4;
         pp->mlwP->owP[9].flg |= 0x4;
         pp->mlwP->owP[10].flg |= 0x4;
+
+#ifdef TARGET_PC
+        if (pp->mlwP->obj_num == 27)
+        {
+            /* PC: the face data adds four objects to a character's tree (the teeth, the tongue and the
+             * eyes), and the scripts, cameras and effects count them: the wrists are 18 and 22. Every
+             * character of the game has face data; the randomizer's have none, and what a scene puts in
+             * their right hand went to the left one, and the left hand's to a foot. They get four
+             * empty objects in the same places. */
+            NJS_CNK_OBJECT* leaf = (NJS_CNK_OBJECT*)bhGetFreeMemory(4 * sizeof(NJS_CNK_OBJECT), 64);
+
+            memset(leaf, 0, 4 * sizeof(NJS_CNK_OBJECT));
+
+            for (i = 0; i < 4; i++, leaf++)
+            {
+                leaf->evalflags = 0xF;
+                leaf->scl[0] = leaf->scl[1] = leaf->scl[2] = 1.0f;
+                leaf->sibling = pp->mlwP->objP[6 + i].child;
+
+                pp->mlwP->objP[6 + i].child = leaf;
+            }
+
+            pp->mlwP->obj_num += 4;
+
+            _fmSetObjP(pp->mlwP);
+
+            for (i = 6; i < 15; i++)
+            {
+                pp->mlwP->owP[i].flg |= 0x4;
+            }
+        }
+#endif
         return;
     }
     

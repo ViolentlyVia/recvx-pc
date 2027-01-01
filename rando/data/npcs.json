@@ -4,6 +4,10 @@
 // Claire (91) and Chris (92), whose cutscene models are entries of the same kind; they are not
 // shuffled with the NPCs, but each may take a BioRand character's look and voice.
 //
+// "pieces": the textures of their hands, which are models of their own (in the rooms' objects and
+// the weapon files), and of Claire's ponytail and Wesker's glasses: hidden when a BioRand character
+// takes their place.
+//
 // "voices": who speaks each line the room scripts play (voice_on), by disc (VOICE1.AFS,
 // VOICE2.AFS) and entry: an audio match with BioRand's clips of this game (data/voice/<name>.recv)
 // where one was clear, else the entry the script plays it at. Claire's and Chris's lines ("claire",
@@ -19,15 +23,15 @@
 // in one entry, or no clear match; most of their other words are in the movies) keep their voice.
 {
   "characters": [
-    { "name": "Steve", "voice": "steve", "types": [ 93 ], "look": "RM_0030:2" },
-    { "name": "Alfred", "voice": "alfred", "types": [ 94, 96 ], "look": "RM_1020:1" },
-    { "name": "Alexia", "voice": "alexia", "types": [ 95 ], "look": "RM_2030:1" },
-    { "name": "Wesker", "voice": "wesker", "types": [ 97 ], "look": "RM_1002:1" },
-    { "name": "Rodrigo", "voice": "rodrigo", "types": [ 98 ], "look": "RM_0000:1" }
+    { "name": "Steve", "voice": "steve", "types": [ 93 ], "look": "RM_0030:2", "pieces": [ "STU_05" ] },
+    { "name": "Alfred", "voice": "alfred", "types": [ 94, 96 ], "look": "RM_1020:1", "pieces": [ "alfd08" ] },
+    { "name": "Alexia", "voice": "alexia", "types": [ 95 ], "look": "RM_2030:1", "pieces": [ "alxa08" ] },
+    { "name": "Wesker", "voice": "wesker", "types": [ 97 ], "look": "RM_1002:1", "pieces": [ "wesk08", "wk_15", "WKGRAS2", "WKGRAS3" ] },
+    { "name": "Rodrigo", "voice": "rodrigo", "types": [ 98 ], "look": "RM_0000:1", "pieces": [ "rodo08" ] }
   ],
   "players": [
-    { "name": "Claire", "voice": "claire", "types": [ 91 ], "look": "RM_0000:0" },
-    { "name": "Chris", "voice": "chris", "types": [ 92 ], "look": "RM_7220:1" }
+    { "name": "Claire", "voice": "claire", "types": [ 91 ], "look": "RM_0000:0", "pieces": [ "CL02", "cl02" ] },
+    { "name": "Chris", "voice": "chris", "types": [ 92 ], "look": "RM_7220:1", "pieces": [ "ch03" ] }
   ],
   "voices": {
     "1": {

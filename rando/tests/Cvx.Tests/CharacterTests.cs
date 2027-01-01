@@ -314,7 +314,37 @@ public class CharacterTests
         Assert.Equal("steve", data.Npcs.Voices["1"][39]);
 
         // their gameplay models: Claire's two player files, Chris's one
-        Assert.Equal(new[] { 10, 11, 14 }, result.PlayerFiles.Keys.Order());
+        Assert.Equal(new[] { 10, 11, 14 }, result.PlayerFiles.Keys.Where(k => k < 20).Order());
+        // and their weapon files: every hand hidden, the weapons as they were
+        Assert.Equal(new[] { claire, chris }.SelectMany(p => HandModels.WeaponEntriesOf(p.Name)).Where(e => (e - 20) % 30 <= 20), result.PlayerFiles.Keys.Where(k => k >= 20).Order());
+        using (var system = AfsArchive.Open(Path.Combine(TestData.Directory!, PlayerModel.Archive)))
+        {
+            foreach (var (entry, file) in result.PlayerFiles.Where(x => x.Key >= 20))
+            {
+                var old = system.ReadEntry(entry);
+                Assert.Equal(old.Length, file.Length);
+                // one flag byte for the hand of each side
+                Assert.Equal(2, old.Zip(file).Count(x => x.First != x.Second));
+                Assert.All(old.Zip(file).Where(x => x.First != x.Second), x => Assert.Equal(x.First | (int)NjObject.EvalHide, x.Second));
+            }
+        }
+
+        // the hands the scenes hang on their wrists: hidden in every room, for the cutscene models
+        // and the gameplay ones; what the hands hold (the lighter in RM_0000's object 6) stays, and
+        // so do the hands of those who keep their looks (Rodrigo's, object 8)
+        (string Texture, bool Hidden)[] Parts(string room, int obj)
+        {
+            var file = patcher.Current(RoomId.ParseName(room));
+            var page = file.Models.Pages[1 + RdxEnemyLayout.Read(file).EnemyModelPages + obj - 4].Span;
+            var model = NjModel.Read(page[page.IndexOf("MDL"u8)..]);
+            return model.Objects.Where(o => o.Model != null).Select(o =>
+                (model.Textures![o.Model!.Polygons!.First(c => c.Type == NjPolyChunk.TextureType).TextureId], (o.EvalFlags & NjObject.EvalHide) != 0)).ToArray();
+        }
+        Assert.Equal([("cl02", true), ("ZIPPO", false), ("ZIPPO", false), ("ZIPPO", false)], Parts("RM_0000", 6));
+        Assert.Equal([("CL02", true)], Parts("RM_0000", 7));
+        Assert.Equal([("rodo08", false)], Parts("RM_0000", 8));
+        Assert.Equal([("CL02", true)], Parts("RM_1130", 7));
+        Assert.Equal([("ch03", true)], Parts("RM_7220", 4));
         // their pain and death sounds: both characters have BioRand's four
         Assert.Equal(new ushort[] { 0xFFF0, 0xFFF1 }, result.PlayerSounds.Keys.Order());
         Assert.All(result.PlayerSounds.Values, clips => Assert.Equal(new[] { 0, 1, 2, 3 }, clips.Keys.Order()));
