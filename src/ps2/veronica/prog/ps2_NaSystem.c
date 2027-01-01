@@ -407,6 +407,13 @@ void njColorBlendingModeSys(int s_mode, int d_mode) // this function is not on t
     
     if (alpha_value == ULONG_MAX) 
     { 
+#ifdef TARGET_PC
+        /* The PS2 version stops here for good. The modes are set one after the other, so a pair that
+         * does not exist can come up in between: drawing a monitor's picture leaves the destination
+         * mode of its last model behind (Ps2DrawOTagSub), and the next effect sets the source first.
+         * Its second call sets the pair it means. */
+        return;
+#endif
         printf("CALL ISHIKAWA ! ALPHA ERROR !!!!!!! MODE %d %d", Ps2_gs_save.mode_bk[0], Ps2_gs_save.mode_bk[1]); 
         
         while (TRUE); 
