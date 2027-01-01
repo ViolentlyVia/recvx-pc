@@ -936,7 +936,7 @@ static int pause_until_active(void)
     return 1;
 }
 
-static Uint32 last_mouse_move;
+static Uint32 last_mouse_move, last_mouse_event;
 static int pad_used_last = -1;   /* the menus name the buttons of what the player used last */
 
 int pcVideoPumpEvents(void)
@@ -980,11 +980,28 @@ int pcVideoPumpEvents(void)
             pad_used_last = 1;
         }
 
-        /* the mouse is not used by the game: it hides after 2 seconds without moving */
+        /* the mouse is not used by the game: it hides after 2 seconds without moving. A hidden one
+         * comes back only when really moved: a nudged desk or a jittery sensor sends motion too */
         if (ev.type == SDL_MOUSEMOTION)
         {
-            last_mouse_move = SDL_GetTicks();
-            SDL_ShowCursor(SDL_ENABLE);
+            static int dx, dy;   /* how far it got, not how much it moved: jitter goes nowhere */
+            Uint32 now = SDL_GetTicks();
+
+            if (now - last_mouse_event > 250)
+            {
+                dx = dy = 0;
+            }
+
+            last_mouse_event = now;
+            dx += ev.motion.xrel;
+            dy += ev.motion.yrel;
+
+            if (abs(dx) + abs(dy) >= 12)
+            {
+                dx = dy = 0;
+                last_mouse_move = now;
+                SDL_ShowCursor(SDL_ENABLE);
+            }
         }
 
         /* Alt+Enter: fullscreen on/off, like other Windows games */

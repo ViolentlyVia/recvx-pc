@@ -521,6 +521,37 @@ static unsigned long long gen_sum_rect(unsigned int page_lo, unsigned int stride
     return s;
 }
 
+/* Rooms that stream changing pictures (the airport's ripple) leave a new texture behind for every
+ * frame. Past this much memory, the ones unused for longest go, but never one of the last seconds. */
+#define TEX_BUDGET (384.0 * 1024 * 1024)
+#define TEX_KEEP_FRAMES 120
+
+static void trim_textures(void)
+{
+    while (tex_cached_bytes > TEX_BUDGET)
+    {
+        int i, oldest = -1;
+
+        for (i = 0; i < MAX_TEX; i++)
+        {
+            if (texcache[i].used && !texcache[i].hd && ((oldest < 0) || (texcache[i].last_use < texcache[oldest].last_use)))
+            {
+                oldest = i;
+            }
+        }
+
+        if ((oldest < 0) || (frame_counter - texcache[oldest].last_use < TEX_KEEP_FRAMES))
+        {
+            return;
+        }
+
+        glDeleteTextures(1, &texcache[oldest].tex);
+        tex_cached--;
+        tex_cached_bytes -= (double)texcache[oldest].w * texcache[oldest].h * 4;
+        memset(&texcache[oldest], 0, sizeof(texcache[oldest]));
+    }
+}
+
 static GLuint get_texture(u64 tex0, u64 texa, u64 texclut, int w, int h, int rows, int cols, int* hd)
 {
     unsigned int psm = GSF(tex0, 20, 6);
@@ -642,6 +673,7 @@ static GLuint get_texture(u64 tex0, u64 texa, u64 texclut, int w, int h, int row
     }
 
     *hd = 0;
+    trim_textures();
     t->tex = make_texture(w, h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
     tex_cached++;
     tex_cached_bytes += (double)w * h * 4;
